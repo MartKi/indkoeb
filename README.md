@@ -82,6 +82,8 @@ Firebase-nøglen ikke er hemmelig, og listerne er beskyttet af listekoden.
 - Hvem skrev varen på: et bogstav ved hver vare. Grøn = dig, orange = den anden. Navnet sættes første gang og kan ændres under Indstillinger.
 - Efter indkøb: tryk **Ryd købte** nederst på listen. Ikke-købte varer bliver stående til næste tur. **Tøm listen** ligger ved siden af. Begge kan fortrydes i 4 sekunder.
   Brug samme liste hver gang, så delingslinket og hjemmeskærmsikonet bliver ved med at virke.
+- Ny version: appen tjekker selv, når den åbnes eller kommer i forgrunden, og viser **Ny version af appen er klar [Opdater]**.
+  Versionsnummeret står nederst i Indstillinger. Listen selv opdateres altid live og har ikke brug for en opdateringsknap.
 - Fejl fra Firestore (fx forkerte regler) vises som en rød besked øverst
 - Forslag mens du skriver: "moz" giver mozzarella, "mozarela" og "mlk" virker også. Ét tryk tilføjer varen.
   Forslagene lærer af jeres egne varer (brugsfrekvens deles mellem telefonerne). Tomt felt viser "Ofte købt".
