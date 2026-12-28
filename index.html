@@ -56,6 +56,11 @@
   .who { flex:none; width:24px; height:24px; border-radius:50%; font-size:12px; font-weight:700; color:#fff; display:grid; place-items:center; }
   .item.done .who { opacity:.5; }
   .clearBar { display:flex; justify-content:center; gap:8px; flex-wrap:wrap; margin:18px 0 0; }
+  .credit { text-align:center; color:var(--muted); font-size:13px; margin:28px 0 8px; }
+  .updateBar { display:none; align-items:center; gap:10px; margin-top:8px; padding:8px 10px 8px 12px; border-radius:10px; background:var(--accent); color:#fff; font-size:14px; }
+  .updateBar.show { display:flex; }
+  .updateBar span { flex:1; }
+  .updateBar button { background:#fff; color:var(--accent); padding:6px 14px; font-weight:700; }
   .toast { position:fixed; left:50%; transform:translateX(-50%); bottom:calc(env(safe-area-inset-bottom) + 16px); z-index:20; display:none; align-items:center; gap:12px; width:max-content; max-width:calc(100% - 28px); white-space:nowrap; background:var(--ink); color:var(--bg); border-radius:12px; padding:10px 10px 10px 16px; box-shadow:0 6px 20px rgba(0,0,0,.25); font-size:15px; }
   .toast.show { display:flex; }
   .toast button { background:transparent; color:#86efac; border:1px solid currentColor; padding:6px 12px; font-weight:700; }
@@ -94,9 +99,11 @@
   </form>
   <div id="suggest" class="suggest" aria-label="Forslag"></div>
   <div id="banner" class="banner" role="alert"></div>
+  <div id="updateBar" class="updateBar" role="status"><span>Ny version af appen er klar</span><button type="button" id="updateBtn">Opdater</button></div>
 </header>
 
 <main id="list"></main>
+<footer class="credit">♥️ Helene ♥️</footer>
 <div id="toast" class="toast" role="status" aria-live="polite"><span id="toastMsg"></span><button id="undoBtn" type="button">Fortryd</button></div>
 
 <dialog id="editItem">
@@ -145,6 +152,7 @@
     <span style="flex:1"></span>
     <button id="closeSettings">Gem og luk</button>
   </div>
+  <p class="hint" id="appVersion" style="text-align:right;margin-top:10px"></p>
 </dialog>
 
 <script type="module">
@@ -754,7 +762,13 @@ $("#deleteStore").onclick = () => {
   renderStores(); renderOrder(); render();
 };
 
-$("#settingsBtn").onclick = () => { $("#code").value = listCode; $("#myName").value = myName; renderStores(); renderOrder(); $("#settings").showModal();
+async function showVersion() {
+  try {
+    const v = (await caches.keys()).map(k => (k.match(/^indkoeb-v(\d+)$/) || [])[1]).filter(Boolean).map(Number);
+    $("#appVersion").textContent = v.length ? "Version " + Math.max(...v) : "";
+  } catch { $("#appVersion").textContent = ""; }
+}
+$("#settingsBtn").onclick = () => { showVersion(); $("#code").value = listCode; $("#myName").value = myName; renderStores(); renderOrder(); $("#settings").showModal();
   $("#settings h3").focus(); // undgå at tastaturet popper op på telefonen
 };
 $("#closeSettings").onclick = () => {
@@ -848,8 +862,20 @@ backend.subscribeMeta((data, fromCache) => {
 });
 
 // Service worker: gør at appen åbner uden net (fx i butikken)
+// Ny version: tjek ved start og hver gang appen kommer i forgrunden igen.
+// Den nye service worker tager over med det samme (skipWaiting), og så tilbyder
+// vi en genindlæsning i stedet for at gøre det automatisk, så ingen mister det de er ved at skrive.
 if ("serviceWorker" in navigator && (location.protocol === "https:" || location.hostname === "localhost" || location.hostname === "127.0.0.1")) {
-  navigator.serviceWorker.register("sw.js").catch(e => console.warn("SW fejlede", e));
+  const hadController = !!navigator.serviceWorker.controller;
+  navigator.serviceWorker.addEventListener("controllerchange", () => {
+    if (hadController) $("#updateBar").classList.add("show"); // første installation er ikke en opdatering
+  });
+  $("#updateBtn").onclick = () => location.reload();
+  navigator.serviceWorker.register("sw.js").then((reg) => {
+    document.addEventListener("visibilitychange", () => {
+      if (document.visibilityState === "visible") reg.update().catch(() => {});
+    });
+  }).catch(e => console.warn("SW fejlede", e));
 }
 </script>
 </body>

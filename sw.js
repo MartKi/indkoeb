@@ -1,13 +1,17 @@
 // Service worker: gemmer appens filer, så den kan åbnes uden net.
 // Selve listedata håndteres af Firestores egen offline-cache.
 // Hæv versionsnummeret, hvis du vil tvinge en ren genindlæsning af cachen.
-const CACHE = "indkoeb-v13";
+const CACHE = "indkoeb-v14";
 const SHELL = ["./", "index.html", "manifest.json", "icon-192.png", "icon-512.png", "apple-touch-icon.png", "favicon-32.png"];
 const SDK_HOST = "www.gstatic.com";
 const NET_TIMEOUT_MS = 3000; // dårlig dækning i butikken: brug cachen efter 3 sek.
 
 self.addEventListener("install", (e) => {
-  e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting()));
+  // cache: "reload" springer browserens HTTP-cache over (GitHub Pages: max-age 10 min),
+  // så en ny version ikke gemmer de gamle filer
+  e.waitUntil(caches.open(CACHE)
+    .then((c) => c.addAll(SHELL.map((u) => new Request(u, { cache: "reload" }))))
+    .then(() => self.skipWaiting()));
 });
 
 self.addEventListener("activate", (e) => {
@@ -46,7 +50,8 @@ async function networkFirst(req) {
   const fromCache = () => cache.match(req, { ignoreSearch: true })
     .then((hit) => hit || (req.mode === "navigate" ? cache.match("index.html") : undefined));
 
-  const net = fetch(req).then((res) => {
+  // no-cache: spørg altid serveren (billigt svar 304, hvis intet er ændret), så Opdater giver den nye side
+  const net = fetch(req.url, { cache: "no-cache", credentials: "same-origin" }).then((res) => {
     if (res.ok) cache.put(req, res.clone());
     return res;
   });
