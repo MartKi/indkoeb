@@ -8,7 +8,9 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Indkøb">
 <link rel="manifest" href="manifest.json">
-<link rel="apple-touch-icon" href="icon-192.png">
+<link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png">
+<link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png">
+<link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
 <title>Indkøb</title>
 <style>
   :root { --bg:#f6f7f4; --card:#fff; --ink:#1d2a22; --muted:#6b7a70; --accent:#2f7d4f; --line:#e3e8e2; --err:#b42318; }
@@ -407,6 +409,25 @@ if (demo) {
 // ============================================================
 let items = [];
 
+// Varer kan også skrives af andre end appen (fx en bot via Firestore).
+// Gør hver vare gyldig, så én skæv vare aldrig kan vælte hele listen:
+// navn fra name/item/title/text, manglende kategori sorteres automatisk,
+// checked skal være ægte true, antal er et helt tal 1 til 99.
+function normalizeItem(x) {
+  const raw = [x.name, x.item, x.title, x.text].find(v => typeof v === "string" && v.trim()) ?? "";
+  const name = String(raw).trim().slice(0, 100) || "(uden navn)";
+  const q = parseInt(x.qty, 10);
+  return {
+    ...x,
+    name,
+    category: DEFAULT_ORDER.includes(x.category) ? x.category : categorize(name),
+    checked: x.checked === true || x.checked === "true",
+    qty: q >= 1 ? Math.min(q, MAX_QTY) : 1,
+    by: typeof x.by === "string" ? x.by.slice(0, 20) : "",
+    note: typeof x.note === "string" ? x.note.slice(0, 200) : ""
+  };
+}
+
 function render() {
   const root = $("#list");
   root.innerHTML = "";
@@ -800,7 +821,7 @@ $("#editSave").onclick = () => {
 // ============================================================
 // 7) START
 // ============================================================
-backend.subscribe((data) => { items = data; render(); });
+backend.subscribe((data) => { items = data.map(normalizeItem); render(); });
 backend.subscribeMeta((data, fromCache) => {
   meta = { profiles: data.profiles || {}, overrides: data.overrides || {}, freq: data.freq || {} };
   // Første gang listen bruges: opret "Standard" ud fra lokale indstillinger fra den gamle version.
