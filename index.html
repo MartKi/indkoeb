@@ -281,6 +281,8 @@ function askName() {
   return myName;
 }
 function normName(name) { return name.toLowerCase().trim(); }
+// Kun til visning: stort forbogstav ("mælk" vises som "Mælk"). Data gemmes som skrevet.
+function cap(s) { return s ? s.charAt(0).toLocaleUpperCase("da") + s.slice(1) : s; }
 
 function categorize(name) {
   const n = normName(name);
@@ -487,10 +489,10 @@ function rowFor(i, order) {
   cb.onchange = () => run(backend.update(i.id, { checked: cb.checked }));
   const name = document.createElement("span"); name.className = "name";
   if ((i.qty || 1) > 1) { const q = document.createElement("span"); q.className = "qty"; q.textContent = i.qty + "×"; name.appendChild(q); }
-  name.append(i.name);
+  name.append(cap(i.name));
   if (i.note) { const nt = document.createElement("span"); nt.className = "note"; nt.textContent = i.note; name.appendChild(nt); }
   name.setAttribute("role", "button"); name.tabIndex = 0;
-  name.setAttribute("aria-label", "Ret " + ((i.qty || 1) > 1 ? i.qty + " " : "") + i.name + (i.note ? ", note: " + i.note : ""));
+  name.setAttribute("aria-label", "Ret " + ((i.qty || 1) > 1 ? i.qty + " " : "") + cap(i.name) + (i.note ? ", note: " + i.note : ""));
   name.onclick = () => openEdit(i);
   name.onkeydown = (e) => { if (e.key === "Enter") openEdit(i); };
   const catWrap = document.createElement("span"); catWrap.className = "catWrap";
@@ -573,7 +575,7 @@ function addItems(names, lastNote = "") {
   ls.set("history", history_.slice(-500));
   if (added.length) run(backend.bumpFreq([...new Set(added)]));
   if (dups.length) {
-    const msg = dups.length === 1 ? dups[0].existing.name + " står allerede på listen" : dups.length + " varer står allerede på listen";
+    const msg = dups.length === 1 ? cap(dups[0].existing.name) + " står allerede på listen" : dups.length + " varer står allerede på listen";
     const plus = dups.length === 1 ? "+" + dups[0].qty : "+1 til alle";
     showToast(msg, plus, () => {
       dups.forEach(({ existing, qty, note }) => {
@@ -678,7 +680,7 @@ function renderSuggest() {
   for (const name of list) {
     const b = document.createElement("button");
     b.type = "button"; b.className = "chip";
-    b.textContent = name;
+    b.textContent = cap(name);
     const cat = document.createElement("small"); cat.textContent = categorize(name).split(" ")[0];
     b.appendChild(cat);
     b.setAttribute("aria-label", "Tilføj " + name);
