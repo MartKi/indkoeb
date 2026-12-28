@@ -765,7 +765,7 @@ $("#deleteStore").onclick = () => {
 async function showVersion() {
   try {
     const v = (await caches.keys()).map(k => (k.match(/^indkoeb-v(\d+)$/) || [])[1]).filter(Boolean).map(Number);
-    $("#appVersion").textContent = v.length ? "Version " + Math.max(...v) : "";
+    $("#appVersion").textContent = v.length ? "Version 1." + Math.max(...v) : "";
   } catch { $("#appVersion").textContent = ""; }
 }
 $("#settingsBtn").onclick = () => { showVersion(); $("#code").value = listCode; $("#myName").value = myName; renderStores(); renderOrder(); $("#settings").showModal();
