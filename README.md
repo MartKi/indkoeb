@@ -94,6 +94,24 @@ Firebase-nøglen ikke er hemmelig, og listerne er beskyttet af listekoden.
 - Tilføj flere varer ad gangen med komma: `mælk, æg, agurk`
 - Afkrydsede varer flyttes til "Købt" nederst
 
+## Bots og integrationer (fx GrokBot)
+
+En bot kan skrive direkte i Firestore under `lists/{listekode}/items`. Appen viser varen med det samme på alle telefoner.
+
+| Felt | Type | Krævet | Bemærkning |
+|---|---|---|---|
+| `name` | tekst | ja | Varenavnet, fx `"mælk"`. Uden antal, det hører i `qty` |
+| `checked` | boolean | nej | `false` = mangler at blive købt. Skal være ægte `true`/`false`, ikke tekst |
+| `category` | tekst | nej | Udelad den, så sorterer appen selv efter butikkens afdelinger |
+| `qty` | heltal | nej | Antal, 1 til 99 |
+| `note` | tekst | nej | Vises som 💬 under varen |
+| `by` | tekst | nej | Navn på den, der skrev varen på, fx `"Grok"` |
+
+Appen er robust over for afvigelser: varer med `item`, `title` eller `text` i stedet for `name` vises stadig,
+og et ugyldigt felt vælter ikke listen. Men følg tabellen, så sortering og dublet-tjek virker bedst.
+
+Botten har samme adgang som alle andre med listekoden: den kan læse, rette og slette alt på listen.
+
 ## Næste skridt
 
 - AI-fallback for ukendte varer (kræver lille serverfunktion, så API-nøglen ikke ligger i browseren)
