@@ -51,6 +51,11 @@
   /* Handletilstand: store mål, ingen knapper man kan ramme ved et uheld */
   #shopBtn.on { background:var(--accent); color:#fff; border-color:var(--accent); }
   #settingsBtn { font-size:18px; padding:6px 10px; }
+  /* Toppen: Butik, Handl og ⚙️ får samme højde og flugter */
+  header > .row { align-items:stretch; }
+  header > .row > .badge { align-self:center; }
+  #shopBtn, #settingsBtn { display:flex; align-items:center; justify-content:center; border-radius:10px; }
+  #settingsBtn { aspect-ratio:1; }
   body.shop .item { padding:16px 14px; gap:14px; }
   body.shop .item .name { font-size:21px; }
   body.shop .item .note { font-size:15px; }
@@ -1051,6 +1056,7 @@ $("#editSave").onclick = () => {
 // minor: true = kun i historikken, ikke i vinduet efter opdatering.
 // ============================================================
 const CHANGELOG = [
+  { v: 21, minor: true, items: ["Butik, Handl og ⚙️ i toppen har samme højde"] },
   { v: 20, items: ["Mere plads i toppen: \"Live\" er væk. Der står kun noget, når appen er offline (orange) eller der er en fejl"] },
   { v: 19, items: ["Stryg en vare til højre for at krydse den af, og til venstre for at slette den (med Fortryd)", "× giver nu også Fortryd"] },
   { v: 18, items: ["🛒 Appen lærer butikkens rækkefølge af jeres ture i Handl og tilpasser den selv efter 2 ture", "Retter du selv rækkefølgen med pilene, vinder din og læringen starter forfra"] },
