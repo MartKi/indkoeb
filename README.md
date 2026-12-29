@@ -87,6 +87,8 @@ Firebase-nøglen ikke er hemmelig, og listerne er beskyttet af listekoden.
   og et tryk på varenavnet krydser af. 🏷️, × og Tøm listen skjules. Huskes i 3 timer. Tryk **✓ Færdig** for at afslutte.
 - Nyt i appen: efter en opdatering vises én gang, hvad der er nyt. Hele historikken ligger under ⚙️ > Hvad er nyt?
   Ved hver ny version: hæv `CACHE` i `sw.js` (indkoeb-vNN) og tilføj en linje øverst i `CHANGELOG` i `index.html` med samme NN.
+- Selvlærende butiksrækkefølge: i 🛒 Handl noteres, i hvilken rækkefølge afdelingerne krydses af. Efter 2 ture
+  (med mindst 3 afdelinger) tilpasses butikkens rækkefølge, med Fortryd. Flytter man selv med pilene, starter læringen forfra.
 - Ny version: appen tjekker selv, når den åbnes eller kommer i forgrunden, og viser **Ny version af appen er klar [Opdater]**.
   Versionsnummeret står nederst i Indstillinger. Listen selv opdateres altid live og har ikke brug for en opdateringsknap.
 - Fejl fra Firestore (fx forkerte regler) vises som en rød besked øverst
