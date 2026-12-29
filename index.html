@@ -26,6 +26,9 @@
   .storeLbl { font-size:11px; font-weight:600; text-transform:uppercase; letter-spacing:.06em; color:var(--muted); line-height:1.2; }
   select.store { font:inherit; font-size:16px; font-weight:700; color:var(--ink); background:transparent; border:0; padding:0; margin:0; max-width:100%; min-width:0; text-overflow:ellipsis; }
   dialog h3:focus { outline:none; }
+  /* Ingen fokusring efter et tryk (iPhone lader den ellers blive stående, når et vindue lukker).
+     Med tastatur (Tab) vises den stadig. Skrivefelter beholder deres ring */
+  :root.pointer :is(button, select, [role=button], input[type=checkbox]):focus { outline:none; }
   .badge { font-size:12px; color:var(--muted); white-space:nowrap; }
   .badge.demo { color:var(--warn); }
   .badge.error { color:var(--err); }
@@ -293,6 +296,10 @@ const KEYWORDS = {
 // 3) HJÆLPERE + LOKAL LAGRING
 // ============================================================
 const $ = (s) => document.querySelector(s);
+
+// Styrer fokusringen: klassen "pointer" er sat, når der sidst blev trykket, og fjernes ved Tab
+addEventListener("pointerdown", () => document.documentElement.classList.add("pointer"), true);
+addEventListener("keydown", (e) => { if (e.key === "Tab") document.documentElement.classList.remove("pointer"); }, true);
 
 // Service worker: gør at appen åbner uden net (fx i butikken)
 // Ny version: tjek ved start og hver gang appen kommer i forgrunden igen.
@@ -1177,6 +1184,7 @@ $("#editSave").onclick = () => {
 // minor: true = kun i historikken, ikke i vinduet efter opdatering.
 // ============================================================
 const CHANGELOG = [
+  { v: 25, minor: true, items: ["Den blå ring om en vare bliver ikke længere stående efter et tryk"] },
   { v: 24, items: ["Afdeling vælges nu, når du trykker på varen. 🏷️ er væk fra listen", "Købte varer er foldet sammen. Tryk på \"Købt\" for at se dem"] },
   { v: 23, items: ["Varerne er samlet i ét kort pr. afdeling", "Runde afkrydsningsfelter, og varer glider på plads, når de krydses af", "Mørkt tema er lettere at læse"] },
   { v: 22, items: ["Appen kan nu altid starte uden net i butikken, også lige efter en opdatering", "\"mælk, mælk\" giver 2× Mælk i stedet for to rækker", "Hurtigere og mere stabil, når I stryger og skriver samtidig"] },
