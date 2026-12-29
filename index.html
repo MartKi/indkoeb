@@ -38,12 +38,21 @@
   button.ghost { background:transparent; color:var(--muted); padding:8px 10px; border:1px solid var(--line); font-size:14px; }
   main { padding:6px 14px; max-width:640px; margin:0 auto; }
   h2 { font-size:13px; text-transform:uppercase; letter-spacing:.06em; color:var(--muted); margin:20px 0 6px; }
-  .item { display:flex; align-items:center; gap:10px; background:var(--card); border:1px solid var(--line); border-radius:12px; padding:10px 12px; margin-bottom:6px; }
+  /* Ét kort pr. afdeling med tynde streger mellem varerne. Kortet klipper ikke (overflow),
+     for så ville en vare være usynlig, mens den glider til et andet kort */
+  .grp { background:var(--card); border:1px solid var(--line); border-radius:14px; }
+  .sec { position:relative; }
+  .sec.front { z-index:1; }
+  .item { display:flex; align-items:center; gap:10px; background:var(--card); padding:8px 12px; }
+  .swipeWrap + .swipeWrap > .item::before { content:""; position:absolute; top:0; left:46px; right:0; height:1px; background:var(--line); }
+  body.shop .swipeWrap + .swipeWrap > .item::before { left:60px; }
   /* Stryg: højre = købt, venstre = slet. Farven bag rækken kommer frem under fingeren */
-  .swipeWrap { position:relative; margin-bottom:6px; border-radius:12px; overflow:hidden; }
-  .swipeWrap > .item { margin-bottom:0; position:relative; touch-action:pan-y; user-select:none; -webkit-user-select:none; }
+  .swipeWrap { position:relative; overflow:hidden; }
+  .swipeWrap:first-child { border-top-left-radius:13px; border-top-right-radius:13px; }
+  .swipeWrap:last-child { border-bottom-left-radius:13px; border-bottom-right-radius:13px; }
+  .swipeWrap > .item { position:relative; touch-action:pan-y; user-select:none; -webkit-user-select:none; }
   .swipeWrap > .item.snap { transition:transform .18s ease-out; }
-  .swipeBg { position:absolute; inset:0; display:none; align-items:center; padding:0 20px; font-weight:700; color:var(--on-accent); border-radius:12px; }
+  .swipeBg { position:absolute; inset:0; display:none; align-items:center; padding:0 20px; font-weight:700; color:var(--on-accent); }
   .swipeWrap.right .swipeBg { display:flex; justify-content:flex-start; background:var(--accent); }
   .swipeWrap.left .swipeBg { display:flex; justify-content:flex-end; background:var(--err); }
   /* Rundt afkrydsningsfelt, tegnet selv, så det ser ens ud i lyst og mørkt tema. Fluebenet skalerer med feltet */
@@ -545,13 +554,11 @@ function render() {
     const group = open.filter(i => (DEFAULT_ORDER.includes(i.category) ? i.category : "Andet") === cat)
       .sort((a, b) => a.name.localeCompare(b.name, "da"));
     if (!group.length) continue;
-    const h = document.createElement("h2"); h.textContent = cat; root.appendChild(h);
-    group.forEach(i => root.appendChild(rowFor(i, order)));
+    root.appendChild(sectionFor(cat, cat, group, order));
   }
 
   if (done.length) {
-    const h = document.createElement("h2"); h.textContent = "Købt (" + done.length + ")"; root.appendChild(h);
-    done.forEach(i => root.appendChild(rowFor(i, order)));
+    root.appendChild(sectionFor("købt", "Købt (" + done.length + ")", done, order));
   }
 
   if (items.length) {
@@ -573,23 +580,40 @@ function render() {
   glideRows(before);
 }
 
+// Overskrift + kort med varerne i én afdeling
+function sectionFor(key, title, list, order) {
+  const sec = document.createElement("section"); sec.className = "sec"; sec.dataset.key = key;
+  const h = document.createElement("h2"); h.textContent = title;
+  const card = document.createElement("div"); card.className = "grp";
+  list.forEach(i => card.appendChild(rowFor(i, order)));
+  sec.append(h, card);
+  return sec;
+}
+
 // Listen tegnes forfra ved hver ændring. For at varer glider på plads i stedet for at hoppe,
-// huskes placeringen før, og hver række animeres fra sin gamle til sin nye plads.
+// huskes placeringen før, og afdelinger og varer animeres fra deres gamle til deres nye plads.
 function rowPositions() {
-  const m = new Map();
-  document.querySelectorAll("#list .swipeWrap").forEach(w => m.set(w.dataset.id, { top: w.getBoundingClientRect().top, checked: w.dataset.checked }));
-  return m;
+  const rows = new Map(), secs = new Map();
+  document.querySelectorAll("#list .sec").forEach(s => secs.set(s.dataset.key, s.getBoundingClientRect().top));
+  document.querySelectorAll("#list .swipeWrap").forEach(w => rows.set(w.dataset.id, { top: w.getBoundingClientRect().top, checked: w.dataset.checked }));
+  return { rows, secs };
 }
 function glideRows(before) {
-  if (!before.size || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-  const rows = [...document.querySelectorAll("#list .swipeWrap")].map(w => ({ w, top: w.getBoundingClientRect().top }));
-  for (const { w, top } of rows) {
-    const old = before.get(w.dataset.id);
-    if (!old) { w.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 200 }); continue; }
-    if (old.checked !== w.dataset.checked) w.classList.add("justChecked");
-    const dy = old.top - top;
-    if (Math.abs(dy) > 1) w.animate([{ transform: "translateY(" + dy + "px)" }, { transform: "none" }], { duration: 280, easing: "cubic-bezier(.2,.7,.3,1)" });
-  }
+  if (!before.rows.size || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  const now = rowPositions(); // mål alt, før noget animeres
+  const glide = (el, dy) => { if (Math.abs(dy) > 1) el.animate([{ transform: "translateY(" + dy + "px)" }, { transform: "none" }], { duration: 280, easing: "cubic-bezier(.2,.7,.3,1)" }); };
+  const fade = (el) => el.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 200 });
+  document.querySelectorAll("#list .sec").forEach(sec => {
+    const key = sec.dataset.key;
+    const secDy = before.secs.has(key) ? before.secs.get(key) - now.secs.get(key) : 0;
+    glide(sec, secDy);
+    sec.querySelectorAll(".swipeWrap").forEach(w => {
+      const old = before.rows.get(w.dataset.id), cur = now.rows.get(w.dataset.id);
+      if (!old) return fade(w);
+      if (old.checked !== cur.checked) { w.classList.add("justChecked"); sec.classList.add("front"); }
+      glide(w, old.top - cur.top - secDy); // kortets egen bevægelse er allerede talt med
+    });
+  });
 }
 
 function renderStores() {
@@ -1124,7 +1148,7 @@ $("#editSave").onclick = () => {
 // minor: true = kun i historikken, ikke i vinduet efter opdatering.
 // ============================================================
 const CHANGELOG = [
-  { v: 23, items: ["Runde afkrydsningsfelter, og varer glider på plads, når de krydses af", "Mørkt tema er lettere at læse"] },
+  { v: 23, items: ["Varerne er samlet i ét kort pr. afdeling", "Runde afkrydsningsfelter, og varer glider på plads, når de krydses af", "Mørkt tema er lettere at læse"] },
   { v: 22, items: ["Appen kan nu altid starte uden net i butikken, også lige efter en opdatering", "\"mælk, mælk\" giver 2× Mælk i stedet for to rækker", "Hurtigere og mere stabil, når I stryger og skriver samtidig"] },
   { v: 21, minor: true, items: ["Butik, Handl og ⚙️ i toppen har samme højde"] },
   { v: 20, items: ["Mere plads i toppen: \"Live\" er væk. Der står kun noget, når appen er offline (orange) eller der er en fejl"] },
