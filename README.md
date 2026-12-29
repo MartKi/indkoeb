@@ -68,7 +68,8 @@ Firebase-nøglen ikke er hemmelig, og listerne er beskyttet af listekoden.
 | Note til en vare | `yoghurt: jordbær, ellers blåbær` |
 | Antal | `2 mælk` eller `mælk x2` |
 | Rette navn, antal eller note | Tryk på varenavnet |
-| Flytte en vare til en anden afdeling | Tryk på 🏷️ |
+| Flytte en vare til en anden afdeling | Tryk på varenavnet og vælg Afdeling |
+| Se eller fortryde købte varer | Tryk på **Købt** |
 | Vælge butik | Tryk på butiksnavnet øverst |
 | Krydse af / slette | Stryg til højre / venstre (slet kan fortrydes) |
 | I butikken | Tryk **🛒 Handl** |
@@ -80,12 +81,12 @@ Firebase-nøglen ikke er hemmelig, og listerne er beskyttet af listekoden.
 - Service worker: appen kan åbnes fra hjemmeskærmen uden net
 - Butiksprofiler: vælg butik øverst. Hver butik har sin egen rækkefølge af afdelinger.
   Butikkerne deles med alle på listen, valget af butik gælder kun den enkelte telefon.
-- Ret en kategori via 🏷️ ved varen, så husker appen valget til næste gang, også på de andre telefoner
+- Ret afdelingen ved at trykke på varen, så husker appen valget til næste gang, også på de andre telefoner
 - Hvem skrev varen på: et bogstav ved hver vare. Grøn = dig, orange = den anden. Navnet sættes første gang og kan ændres under Indstillinger.
 - Efter indkøb: tryk **Ryd købte** nederst på listen. Ikke-købte varer bliver stående til næste tur. **Tøm listen** ligger ved siden af. Begge kan fortrydes i 4 sekunder.
   Brug samme liste hver gang, så delingslinket og hjemmeskærmsikonet bliver ved med at virke.
 - Handletilstand: tryk **🛒 Handl** øverst i butikken. Skærmen holdes tændt, tekst og afkrydsningsfelter bliver store,
-  og et tryk på varenavnet krydser af. 🏷️, × og Tøm listen skjules. Huskes i 3 timer. Tryk **✓ Færdig** for at afslutte.
+  og et tryk på varenavnet krydser af. × og Tøm listen skjules. Huskes i 3 timer. Tryk **✓ Færdig** for at afslutte.
 - Nyt i appen: efter en opdatering vises én gang, hvad der er nyt. Hele historikken ligger under ⚙️ > Hvad er nyt?
   Ved hver ny version: hæv `CACHE` i `sw.js` (indkoeb-vNN) og tilføj en linje øverst i `CHANGELOG` i `index.html` med samme NN.
 - Selvlærende butiksrækkefølge: i 🛒 Handl noteres, i hvilken rækkefølge afdelingerne krydses af. Efter 2 ture
