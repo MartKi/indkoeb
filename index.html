@@ -29,6 +29,7 @@
   .badge { font-size:12px; color:var(--muted); white-space:nowrap; }
   .badge.demo { color:#b45309; }
   .badge.error { color:var(--err); }
+  .badge.offline { color:#b45309; font-weight:600; }
   .banner { display:none; margin-top:8px; padding:8px 10px; border-radius:8px; border:1px solid var(--err); color:var(--err); font-size:13px; }
   .banner.show { display:block; }
   form { display:flex; gap:8px; margin-top:10px; }
@@ -358,10 +359,28 @@ function showError(e) {
   }
   $("#banner").textContent = msg;
   $("#banner").classList.add("show");
-  $("#mode").textContent = code === "unavailable" ? "Offline" : "Fejl";
-  $("#mode").classList.toggle("error", code !== "unavailable");
+  setStatus(code === "unavailable" ? "offline" : "error");
 }
-function clearError() { $("#banner").classList.remove("show"); $("#mode").classList.remove("error"); }
+function clearError() { $("#banner").classList.remove("show"); if (statusKey === "error") setStatus("live"); }
+
+// Status øverst: tom når alt er normalt (live). Vises kun når der er noget at vide:
+// offline efter 3 sek., gemmer efter 2 sek. (langsom forbindelse), fejl med det samme.
+const STATUS = {
+  live:    { text: "",         cls: "",        delay: 0 },
+  saving:  { text: "Gemmer…",  cls: "",        delay: 2000 },
+  offline: { text: "Offline",  cls: "offline", delay: 3000 },
+  error:   { text: "Fejl",     cls: "error",   delay: 0 },
+  demo:    { text: "Demo (lokal)", cls: "demo", delay: 0 }
+};
+let statusKey = null, statusTimer = null;
+function setStatus(key) {
+  if (key === statusKey) return; // samme ønske: lad en igangværende ventetid køre færdig
+  statusKey = key;
+  clearTimeout(statusTimer);
+  const s = STATUS[key];
+  const apply = () => { const m = $("#mode"); m.textContent = s.text; m.className = "badge" + (s.cls ? " " + s.cls : ""); };
+  if (s.delay) statusTimer = setTimeout(apply, s.delay); else apply();
+}
 const run = (p) => Promise.resolve(p).catch(showError);
 
 // ============================================================
@@ -404,8 +423,7 @@ if (demo) {
     async resetLearn(id) { mpatch({ profiles: { [id]: { learn: DELETE, trips: 0 } } }); },
     async bumpFreq(names) { const f = ls.get(mkey, {}).freq || {}; mpatch({ freq: Object.fromEntries(names.map(n => [n, (f[n] || 0) + 1])) }); }
   };
-  $("#mode").textContent = "Demo (lokal)";
-  $("#mode").classList.add("demo");
+  setStatus("demo");
 } else {
   try {
     const { initializeApp } = await import("https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js");
@@ -421,8 +439,8 @@ if (demo) {
       subscribe(cb) {
         fs.onSnapshot(col, { includeMetadataChanges: true }, (snap) => {
           cb(snap.docs.map(d => ({ id: d.id, ...d.data() })));
-          if (!$("#mode").classList.contains("error")) {
-            $("#mode").textContent = snap.metadata.fromCache ? "Offline-cache" : (snap.metadata.hasPendingWrites ? "Gemmer…" : "Live");
+          if (statusKey !== "error") {
+            setStatus(snap.metadata.fromCache ? "offline" : (snap.metadata.hasPendingWrites ? "saving" : "live"));
           }
           if (!snap.metadata.fromCache) clearError();
         }, showError);
@@ -441,7 +459,7 @@ if (demo) {
       resetLearn(id) { return mset({ profiles: { [id]: { learn: fs.deleteField(), trips: 0 } } }); },
       bumpFreq(names) { return mset({ freq: Object.fromEntries(names.map(n => [n, fs.increment(1)])) }); }
     };
-    $("#mode").textContent = "Forbinder…";
+    setStatus("live"); // ingen "Forbinder…": viser kun noget, hvis forbindelsen faktisk mangler
   } catch (e) {
     showError(e);
     throw e;
@@ -1033,6 +1051,7 @@ $("#editSave").onclick = () => {
 // minor: true = kun i historikken, ikke i vinduet efter opdatering.
 // ============================================================
 const CHANGELOG = [
+  { v: 20, items: ["Mere plads i toppen: \"Live\" er væk. Der står kun noget, når appen er offline (orange) eller der er en fejl"] },
   { v: 19, items: ["Stryg en vare til højre for at krydse den af, og til venstre for at slette den (med Fortryd)", "× giver nu også Fortryd"] },
   { v: 18, items: ["🛒 Appen lærer butikkens rækkefølge af jeres ture i Handl og tilpasser den selv efter 2 ture", "Retter du selv rækkefølgen med pilene, vinder din og læringen starter forfra"] },
   { v: 17, items: ["Efter en opdatering vises her, hvad der er nyt", "Hele historikken ligger under ⚙️ > Hvad er nyt?"] },
