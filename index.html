@@ -38,6 +38,13 @@
   main { padding:6px 14px; max-width:640px; margin:0 auto; }
   h2 { font-size:13px; text-transform:uppercase; letter-spacing:.06em; color:var(--muted); margin:20px 0 6px; }
   .item { display:flex; align-items:center; gap:10px; background:var(--card); border:1px solid var(--line); border-radius:12px; padding:10px 12px; margin-bottom:6px; }
+  /* Stryg: højre = købt, venstre = slet. Farven bag rækken kommer frem under fingeren */
+  .swipeWrap { position:relative; margin-bottom:6px; border-radius:12px; overflow:hidden; }
+  .swipeWrap > .item { margin-bottom:0; position:relative; touch-action:pan-y; user-select:none; -webkit-user-select:none; }
+  .swipeWrap > .item.snap { transition:transform .18s ease-out; }
+  .swipeBg { position:absolute; inset:0; display:none; align-items:center; padding:0 20px; font-weight:700; color:#fff; border-radius:12px; }
+  .swipeWrap.right .swipeBg { display:flex; justify-content:flex-start; background:var(--accent); }
+  .swipeWrap.left .swipeBg { display:flex; justify-content:flex-end; background:var(--err); }
   .item input[type=checkbox] { width:22px; height:22px; accent-color:var(--accent); flex:none; }
   .item .name { flex:1; min-width:0; word-break:break-word; cursor:pointer; }
   /* Handletilstand: store mål, ingen knapper man kan ramme ved et uheld */
@@ -549,7 +556,7 @@ function rowFor(i, order) {
   };
   const del = document.createElement("button"); del.className = "del"; del.textContent = "×";
   del.setAttribute("aria-label", "Slet " + i.name);
-  del.onclick = () => run(backend.remove(i.id));
+  del.onclick = () => removeWithUndo([i], cap(i.name) + " slettet");
   const parts = [cb];
   if (i.by) {
     const who = document.createElement("span"); who.className = "who";
@@ -560,7 +567,55 @@ function rowFor(i, order) {
     parts.push(who);
   }
   el.append(...parts, name, catWrap, del);
-  return el;
+  return withSwipe(el, i);
+}
+
+// Stryg til højre: kryds af/fjern kryds. Stryg til venstre: slet med Fortryd (ikke i handletilstand).
+// Starter kun ved en tydelig vandret bevægelse, så lodret rulning virker som normalt.
+const SWIPE_START = 12, SWIPE_TRIGGER = 0.3; // px før det tæller som stryg, og andel af bredden der udløser
+let swipeJustHappened = false;
+function withSwipe(el, i) {
+  const wrap = document.createElement("div"); wrap.className = "swipeWrap";
+  const bg = document.createElement("div"); bg.className = "swipeBg"; bg.setAttribute("aria-hidden", "true");
+  wrap.append(bg, el);
+  let x0 = 0, y0 = 0, dx = 0, state = "idle", pid = null;
+  const reset = () => { el.classList.add("snap"); el.style.transform = ""; wrap.classList.remove("left", "right"); state = "idle"; };
+  el.addEventListener("pointerdown", (e) => {
+    if (e.button > 0 || e.target.closest("input, select, button")) return;
+    x0 = e.clientX; y0 = e.clientY; dx = 0; state = "maybe"; pid = e.pointerId;
+    el.classList.remove("snap");
+  });
+  el.addEventListener("pointermove", (e) => {
+    if (e.pointerId !== pid || state === "idle") return;
+    const mx = e.clientX - x0, my = e.clientY - y0;
+    if (state === "maybe") {
+      if (Math.abs(my) > SWIPE_START && Math.abs(my) > Math.abs(mx)) { state = "idle"; return; } // brugeren ruller
+      if (Math.abs(mx) < SWIPE_START || Math.abs(mx) < Math.abs(my) * 1.5) return;
+      state = "swipe"; try { el.setPointerCapture(pid); } catch {}
+    }
+    dx = (mx < 0 && shopMode) ? Math.max(mx, -24) : mx; // i handletilstand kan man ikke slette
+    el.style.transform = "translateX(" + dx + "px)";
+    wrap.classList.toggle("right", dx > 0);
+    wrap.classList.toggle("left", dx < 0 && !shopMode);
+    bg.textContent = dx > 0 ? (i.checked ? "↩︎ Ikke købt" : "✓ Købt") : "Slet 🗑";
+  });
+  const end = (e) => {
+    if (e.pointerId !== pid) return;
+    if (state !== "swipe") { state = "idle"; return; }
+    swipeJustHappened = true; setTimeout(() => { swipeJustHappened = false; }, 50); // ingen klik efter stryg
+    const w = el.offsetWidth || 300;
+    if (dx > w * SWIPE_TRIGGER) {
+      if (!i.checked) recordCheck(i);
+      run(backend.update(i.id, { checked: !i.checked }));
+    } else if (dx < -w * SWIPE_TRIGGER && !shopMode) {
+      removeWithUndo([i], cap(i.name) + " slettet");
+    }
+    reset();
+  };
+  el.addEventListener("pointerup", end);
+  el.addEventListener("pointercancel", (e) => { if (e.pointerId === pid) reset(); });
+  el.addEventListener("click", (e) => { if (swipeJustHappened) { e.stopPropagation(); e.preventDefault(); } }, true);
+  return wrap;
 }
 
 $("#addForm").addEventListener("submit", (e) => {
@@ -978,6 +1033,7 @@ $("#editSave").onclick = () => {
 // minor: true = kun i historikken, ikke i vinduet efter opdatering.
 // ============================================================
 const CHANGELOG = [
+  { v: 19, items: ["Stryg en vare til højre for at krydse den af, og til venstre for at slette den (med Fortryd)", "× giver nu også Fortryd"] },
   { v: 18, items: ["🛒 Appen lærer butikkens rækkefølge af jeres ture i Handl og tilpasser den selv efter 2 ture", "Retter du selv rækkefølgen med pilene, vinder din og læringen starter forfra"] },
   { v: 17, items: ["Efter en opdatering vises her, hvad der er nyt", "Hele historikken ligger under ⚙️ > Hvad er nyt?"] },
   { v: 16, items: ["🛒 Handletilstand: skærmen holdes tændt, store varer, og tryk på navnet krydser af"] },

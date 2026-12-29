@@ -70,6 +70,7 @@ Firebase-nøglen ikke er hemmelig, og listerne er beskyttet af listekoden.
 | Rette navn, antal eller note | Tryk på varenavnet |
 | Flytte en vare til en anden afdeling | Tryk på 🏷️ |
 | Vælge butik | Tryk på butiksnavnet øverst |
+| Krydse af / slette | Stryg til højre / venstre (slet kan fortrydes) |
 | I butikken | Tryk **🛒 Handl** |
 | Rydde efter indkøb | **Ryd købte** nederst. Fortryd i 4 sekunder |
 
