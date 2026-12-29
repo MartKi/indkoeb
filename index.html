@@ -13,9 +13,9 @@
 <link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
 <title>Indkøb</title>
 <style>
-  :root { --bg:#f6f7f4; --card:#fff; --ink:#1d2a22; --muted:#6b7a70; --accent:#2f7d4f; --line:#e3e8e2; --err:#b42318; }
+  :root { color-scheme:light dark; --on-accent:#fff; --warn:#b45309; --bg:#f6f7f4; --card:#fff; --ink:#1d2a22; --muted:#6b7a70; --accent:#2f7d4f; --line:#e3e8e2; --err:#b42318; }
   @media (prefers-color-scheme: dark) {
-    :root { --bg:#111613; --card:#1a211d; --ink:#e8efe9; --muted:#8fa096; --accent:#4fae77; --line:#26302a; --err:#f97066; }
+    :root { --on-accent:#0c1a12; --warn:#f59e0b; --bg:#111613; --card:#1a211d; --ink:#e8efe9; --muted:#8fa096; --accent:#4fae77; --line:#26302a; --err:#f97066; }
   }
   * { box-sizing: border-box; }
   body { margin:0; background:var(--bg); color:var(--ink); font:16px/1.4 system-ui,-apple-system,Segoe UI,Roboto,sans-serif; padding-bottom:90px; }
@@ -27,14 +27,14 @@
   select.store { font:inherit; font-size:16px; font-weight:700; color:var(--ink); background:transparent; border:0; padding:0; margin:0; max-width:100%; min-width:0; text-overflow:ellipsis; }
   dialog h3:focus { outline:none; }
   .badge { font-size:12px; color:var(--muted); white-space:nowrap; }
-  .badge.demo { color:#b45309; }
+  .badge.demo { color:var(--warn); }
   .badge.error { color:var(--err); }
-  .badge.offline { color:#b45309; font-weight:600; }
+  .badge.offline { color:var(--warn); font-weight:600; }
   .banner { display:none; margin-top:8px; padding:8px 10px; border-radius:8px; border:1px solid var(--err); color:var(--err); font-size:13px; }
   .banner.show { display:block; }
   form { display:flex; gap:8px; margin-top:10px; }
   input[type=text] { flex:1; font-size:16px; padding:12px; border-radius:10px; border:1px solid var(--line); background:var(--card); color:var(--ink); width:100%; }
-  button { font:inherit; border:0; border-radius:10px; padding:12px 16px; background:var(--accent); color:#fff; cursor:pointer; }
+  button { font:inherit; border:0; border-radius:10px; padding:12px 16px; background:var(--accent); color:var(--on-accent); cursor:pointer; }
   button.ghost { background:transparent; color:var(--muted); padding:8px 10px; border:1px solid var(--line); font-size:14px; }
   main { padding:6px 14px; max-width:640px; margin:0 auto; }
   h2 { font-size:13px; text-transform:uppercase; letter-spacing:.06em; color:var(--muted); margin:20px 0 6px; }
@@ -43,13 +43,21 @@
   .swipeWrap { position:relative; margin-bottom:6px; border-radius:12px; overflow:hidden; }
   .swipeWrap > .item { margin-bottom:0; position:relative; touch-action:pan-y; user-select:none; -webkit-user-select:none; }
   .swipeWrap > .item.snap { transition:transform .18s ease-out; }
-  .swipeBg { position:absolute; inset:0; display:none; align-items:center; padding:0 20px; font-weight:700; color:#fff; border-radius:12px; }
+  .swipeBg { position:absolute; inset:0; display:none; align-items:center; padding:0 20px; font-weight:700; color:var(--on-accent); border-radius:12px; }
   .swipeWrap.right .swipeBg { display:flex; justify-content:flex-start; background:var(--accent); }
   .swipeWrap.left .swipeBg { display:flex; justify-content:flex-end; background:var(--err); }
-  .item input[type=checkbox] { width:22px; height:22px; accent-color:var(--accent); flex:none; }
+  /* Rundt afkrydsningsfelt, tegnet selv, så det ser ens ud i lyst og mørkt tema. Fluebenet skalerer med feltet */
+  .item input[type=checkbox] { appearance:none; -webkit-appearance:none; width:24px; height:24px; margin:0; flex:none; border:2px solid var(--muted); border-radius:50%; background:transparent; position:relative; cursor:pointer; }
+  .item input[type=checkbox]:checked { background:var(--accent); border-color:var(--accent); }
+  .item input[type=checkbox]:checked::after { content:""; position:absolute; left:34%; top:14%; width:30%; height:58%; box-sizing:border-box; border:solid var(--on-accent); border-width:0 2.5px 2.5px 0; transform:rotate(45deg); }
+  .item input[type=checkbox]:focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
+  .swipeWrap.justChecked { z-index:1; }
+  .swipeWrap.justChecked input[type=checkbox] { animation:pop .28s ease-out; }
+  @keyframes pop { 0% { transform:scale(.6); } 60% { transform:scale(1.2); } 100% { transform:scale(1); } }
+  @media (prefers-reduced-motion: reduce) { .swipeWrap.justChecked input[type=checkbox] { animation:none; } }
   .item .name { flex:1; min-width:0; word-break:break-word; cursor:pointer; }
   /* Handletilstand: store mål, ingen knapper man kan ramme ved et uheld */
-  #shopBtn.on { background:var(--accent); color:#fff; border-color:var(--accent); }
+  #shopBtn.on { background:var(--accent); color:var(--on-accent); border-color:var(--accent); }
   #settingsBtn { font-size:18px; padding:6px 10px; }
   /* Toppen: Butik, Handl og ⚙️ får samme højde og flugter */
   header > .row { align-items:stretch; }
@@ -84,10 +92,10 @@
   .news ul { margin:0; padding-left:20px; }
   .news li { margin:4px 0; }
   .credit { text-align:center; color:var(--muted); font-size:13px; margin:28px 0 8px; }
-  .updateBar { display:none; align-items:center; gap:10px; margin-top:8px; padding:8px 10px 8px 12px; border-radius:10px; background:var(--accent); color:#fff; font-size:14px; }
+  .updateBar { display:none; align-items:center; gap:10px; margin-top:8px; padding:8px 10px 8px 12px; border-radius:10px; background:var(--accent); color:var(--on-accent); font-size:14px; }
   .updateBar.show { display:flex; }
   .updateBar span { flex:1; }
-  .updateBar button { background:#fff; color:var(--accent); padding:6px 14px; font-weight:700; }
+  .updateBar button { background:var(--on-accent); color:var(--accent); padding:6px 14px; font-weight:700; }
   .toast { position:fixed; left:50%; transform:translateX(-50%); bottom:calc(env(safe-area-inset-bottom) + 16px); z-index:20; display:none; align-items:center; gap:12px; width:max-content; max-width:calc(100% - 28px); white-space:nowrap; background:var(--ink); color:var(--bg); border-radius:12px; padding:10px 10px 10px 16px; box-shadow:0 6px 20px rgba(0,0,0,.25); font-size:15px; }
   .toast.show { display:flex; }
   .toast button { background:transparent; color:#86efac; border:1px solid currentColor; padding:6px 12px; font-weight:700; }
@@ -521,6 +529,7 @@ function normalizeItem(x) {
 let swipeActive = false, renderPending = false;
 function render() {
   if (swipeActive) { renderPending = true; return; } // tegn først, når fingeren slipper
+  const before = rowPositions();
   const root = $("#list");
   root.innerHTML = "";
   const order = currentOrder();
@@ -561,6 +570,26 @@ function render() {
   }
 
   renderSuggest();
+  glideRows(before);
+}
+
+// Listen tegnes forfra ved hver ændring. For at varer glider på plads i stedet for at hoppe,
+// huskes placeringen før, og hver række animeres fra sin gamle til sin nye plads.
+function rowPositions() {
+  const m = new Map();
+  document.querySelectorAll("#list .swipeWrap").forEach(w => m.set(w.dataset.id, { top: w.getBoundingClientRect().top, checked: w.dataset.checked }));
+  return m;
+}
+function glideRows(before) {
+  if (!before.size || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  const rows = [...document.querySelectorAll("#list .swipeWrap")].map(w => ({ w, top: w.getBoundingClientRect().top }));
+  for (const { w, top } of rows) {
+    const old = before.get(w.dataset.id);
+    if (!old) { w.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 200 }); continue; }
+    if (old.checked !== w.dataset.checked) w.classList.add("justChecked");
+    const dy = old.top - top;
+    if (Math.abs(dy) > 1) w.animate([{ transform: "translateY(" + dy + "px)" }, { transform: "none" }], { duration: 280, easing: "cubic-bezier(.2,.7,.3,1)" });
+  }
 }
 
 function renderStores() {
@@ -576,7 +605,7 @@ function rowFor(i, order) {
   const el = document.createElement("div");
   el.className = "item" + (i.checked ? " done" : "");
   const cb = document.createElement("input");
-  cb.type = "checkbox"; cb.checked = !!i.checked;
+  cb.type = "checkbox"; cb.checked = !!i.checked; cb.setAttribute("aria-label", cap(i.name) + " købt");
   cb.onchange = () => { if (cb.checked) recordCheck(i); run(backend.update(i.id, { checked: cb.checked })); };
   const name = document.createElement("span"); name.className = "name";
   if ((i.qty || 1) > 1) { const q = document.createElement("span"); q.className = "qty"; q.textContent = i.qty + "×"; name.appendChild(q); }
@@ -624,6 +653,7 @@ const SWIPE_START = 12, SWIPE_TRIGGER = 0.3; // px før det tæller som stryg, o
 let swipeJustHappened = false;
 function withSwipe(el, i) {
   const wrap = document.createElement("div"); wrap.className = "swipeWrap";
+  wrap.dataset.id = i.id; wrap.dataset.checked = String(!!i.checked);
   const bg = document.createElement("div"); bg.className = "swipeBg"; bg.setAttribute("aria-hidden", "true");
   wrap.append(bg, el);
   let x0 = 0, y0 = 0, dx = 0, state = "idle", pid = null;
@@ -1094,6 +1124,7 @@ $("#editSave").onclick = () => {
 // minor: true = kun i historikken, ikke i vinduet efter opdatering.
 // ============================================================
 const CHANGELOG = [
+  { v: 23, items: ["Runde afkrydsningsfelter, og varer glider på plads, når de krydses af", "Mørkt tema er lettere at læse"] },
   { v: 22, items: ["Appen kan nu altid starte uden net i butikken, også lige efter en opdatering", "\"mælk, mælk\" giver 2× Mælk i stedet for to rækker", "Hurtigere og mere stabil, når I stryger og skriver samtidig"] },
   { v: 21, minor: true, items: ["Butik, Handl og ⚙️ i toppen har samme højde"] },
   { v: 20, items: ["Mere plads i toppen: \"Live\" er væk. Der står kun noget, når appen er offline (orange) eller der er en fejl"] },
