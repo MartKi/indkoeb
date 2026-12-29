@@ -40,6 +40,15 @@
   .item { display:flex; align-items:center; gap:10px; background:var(--card); border:1px solid var(--line); border-radius:12px; padding:10px 12px; margin-bottom:6px; }
   .item input[type=checkbox] { width:22px; height:22px; accent-color:var(--accent); flex:none; }
   .item .name { flex:1; min-width:0; word-break:break-word; cursor:pointer; }
+  /* Handletilstand: store mål, ingen knapper man kan ramme ved et uheld */
+  #shopBtn.on { background:var(--accent); color:#fff; border-color:var(--accent); }
+  #settingsBtn { font-size:18px; padding:6px 10px; }
+  body.shop .item { padding:16px 14px; gap:14px; }
+  body.shop .item .name { font-size:21px; }
+  body.shop .item .note { font-size:15px; }
+  body.shop .item input[type=checkbox] { width:32px; height:32px; }
+  body.shop .catWrap, body.shop .del, body.shop .clearAllBtn { display:none; }
+  body.shop h2 { font-size:15px; margin-top:24px; }
   .item .qty { font-weight:700; color:var(--accent); margin-right:4px; }
   .stepper { display:flex; align-items:center; gap:12px; margin-top:6px; }
   .stepper button { width:44px; height:44px; padding:0; font-size:22px; line-height:1; background:transparent; color:var(--ink); border:1px solid var(--line); }
@@ -89,9 +98,10 @@
 
 <header>
   <div class="row">
-    <h1><span aria-hidden="true">🛒</span><span class="storeWrap"><span class="storeLbl" aria-hidden="true">Butik</span><select id="store" class="store" aria-label="Vælg butik"></select></span></h1>
+    <h1><span class="storeWrap"><span class="storeLbl" aria-hidden="true">Butik</span><select id="store" class="store" aria-label="Vælg butik"></select></span></h1>
     <span id="mode" class="badge"></span>
-    <button class="ghost" id="settingsBtn">Indstillinger</button>
+    <button class="ghost" id="shopBtn" aria-pressed="false" title="Handletilstand: skærmen holdes tændt">🛒 Handl</button>
+    <button class="ghost" id="settingsBtn" aria-label="Indstillinger" title="Indstillinger">⚙️</button>
   </div>
   <form id="addForm" autocomplete="off">
     <input type="text" id="newItem" placeholder="Fx agurk eller yoghurt: jordbær" enterkeyhint="done" autocapitalize="off" autocorrect="off" spellcheck="false" aria-describedby="suggest">
@@ -443,6 +453,7 @@ function render() {
   root.innerHTML = "";
   const order = currentOrder();
   const open = items.filter(i => !i.checked);
+  checkAllBought(open.length);
   const done = items.filter(i => i.checked);
 
   if (!items.length) {
@@ -470,7 +481,7 @@ function render() {
       btn.onclick = () => removeWithUndo(done, done.length === 1 ? "1 købt vare ryddet" : done.length + " købte varer ryddet");
       bar.appendChild(btn);
     }
-    const all = document.createElement("button"); all.className = "ghost danger";
+    const all = document.createElement("button"); all.className = "ghost danger clearAllBtn";
     all.textContent = "Tøm listen (" + items.length + ")";
     all.onclick = clearAll;
     bar.appendChild(all);
@@ -501,7 +512,8 @@ function rowFor(i, order) {
   if (i.note) { const nt = document.createElement("span"); nt.className = "note"; nt.textContent = i.note; name.appendChild(nt); }
   name.setAttribute("role", "button"); name.tabIndex = 0;
   name.setAttribute("aria-label", "Ret " + ((i.qty || 1) > 1 ? i.qty + " " : "") + cap(i.name) + (i.note ? ", note: " + i.note : ""));
-  name.onclick = () => openEdit(i);
+  // I handletilstand krydser et tryk på navnet af (stort mål), ellers åbnes Ret vare
+  name.onclick = () => shopMode ? run(backend.update(i.id, { checked: !i.checked })) : openEdit(i);
   name.onkeydown = (e) => { if (e.key === "Enter") openEdit(i); };
   const catWrap = document.createElement("span"); catWrap.className = "catWrap";
   const catIcon = document.createElement("span"); catIcon.textContent = "🏷️"; catIcon.setAttribute("aria-hidden", "true");
@@ -674,6 +686,50 @@ function currentSegment() {
   return { before: i >= 0 ? v.slice(0, i + 1) : "", seg: v.slice(i + 1).trim() };
 }
 
+// ============================================================
+// HANDLETILSTAND: store mål og skærmen holdes tændt (Screen Wake Lock)
+// Huskes i 3 timer, så den overlever et skift til fx betalingsappen.
+// ============================================================
+const SHOP_MAX_MS = 3 * 60 * 60 * 1000;
+let shopMode = false, wakeLock = null, hadOpenItems = false;
+async function lockScreen() {
+  if (!shopMode || !("wakeLock" in navigator) || document.visibilityState !== "visible") return false;
+  try {
+    wakeLock = await navigator.wakeLock.request("screen");
+    wakeLock.addEventListener("release", () => { wakeLock = null; });
+    return true;
+  } catch { return false; }
+}
+function releaseScreen() { if (wakeLock) wakeLock.release().catch(() => {}); wakeLock = null; }
+async function setShopMode(on, fromUser) {
+  shopMode = on;
+  document.body.classList.toggle("shop", on);
+  const btn = $("#shopBtn");
+  btn.classList.toggle("on", on);
+  btn.setAttribute("aria-pressed", String(on));
+  btn.textContent = on ? "✓ Færdig" : "🛒 Handl";
+  ls.set("shopSince", on ? Date.now() : 0);
+  if (on) {
+    hadOpenItems = items.some(i => !i.checked);
+    const locked = await lockScreen();
+    if (fromUser && !locked) showToast("Skærmen kan ikke holdes tændt på denne telefon", "OK", null, 4000);
+  } else {
+    releaseScreen();
+  }
+  render();
+}
+function checkAllBought(openCount) {
+  if (!shopMode) return;
+  if (openCount > 0) { hadOpenItems = true; return; }
+  if (hadOpenItems && items.length) {
+    hadOpenItems = false;
+    showToast("Alt er købt 🎉", "Afslut", () => setShopMode(false), 6000);
+  }
+}
+$("#shopBtn").onclick = () => setShopMode(!shopMode, true);
+// iPhone slipper skærmlåsen, når appen går i baggrunden: tag den igen ved retur
+document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") lockScreen(); });
+
 function renderSuggest() {
   const box = $("#suggest");
   box.innerHTML = "";
@@ -838,6 +894,7 @@ $("#editSave").onclick = () => {
 // 7) START
 // ============================================================
 backend.subscribe((data) => { items = data.map(normalizeItem); render(); });
+{ const since = ls.get("shopSince", 0); if (since && Date.now() - since < SHOP_MAX_MS) setShopMode(true, false); }
 backend.subscribeMeta((data, fromCache) => {
   meta = { profiles: data.profiles || {}, overrides: data.overrides || {}, freq: data.freq || {} };
   // Første gang listen bruges: opret "Standard" ud fra lokale indstillinger fra den gamle version.
