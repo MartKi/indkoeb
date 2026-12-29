@@ -77,7 +77,7 @@
   body.shop .item .name { font-size:21px; }
   body.shop .item .note { font-size:15px; }
   body.shop .item input[type=checkbox] { width:32px; height:32px; }
-  body.shop .catWrap, body.shop .del, body.shop .clearAllBtn { display:none; }
+  body.shop .del, body.shop .clearAllBtn { display:none; }
   body.shop h2 { font-size:15px; margin-top:24px; }
   .item .qty { font-weight:700; color:var(--accent); margin-right:4px; }
   .stepper { display:flex; align-items:center; gap:12px; margin-top:6px; }
@@ -87,10 +87,11 @@
   .item .note::before { content:"💬"; margin-right:4px; font-size:12px; } /* ren pynt, ikke en del af noten */
   textarea { font:inherit; font-size:16px; width:100%; padding:10px 12px; border-radius:10px; border:1px solid var(--line); background:var(--card); color:var(--ink); resize:vertical; }
   .item.done .name { text-decoration:line-through; color:var(--muted); }
-  /* Kategori: lille ikon, den rigtige select ligger usynligt ovenpå, så telefonens egen vælger åbner */
-  .catWrap { position:relative; flex:none; width:34px; height:34px; display:grid; place-items:center; border:1px solid var(--line); border-radius:8px; font-size:15px; opacity:.75; }
-  .item.done .catWrap { opacity:.4; }
-  .catWrap select { position:absolute; inset:0; width:100%; height:100%; opacity:0; font-size:16px; cursor:pointer; }
+  select.field { font:inherit; font-size:16px; width:100%; padding:12px; border-radius:10px; border:1px solid var(--line); background:var(--card); color:var(--ink); }
+  /* "Købt" er en knap, der folder kortet ud og ind */
+  .foldBtn { display:flex; align-items:center; gap:6px; width:100%; padding:8px 0; margin:-8px 0; background:none; color:inherit; font:inherit; text-transform:inherit; letter-spacing:inherit; text-align:left; }
+  .foldBtn::after { content:"›"; font-size:20px; line-height:1; font-weight:400; transition:transform .18s; }
+  .foldBtn[aria-expanded=true]::after { transform:rotate(90deg); }
   .del { background:transparent; color:var(--muted); padding:4px 8px; font-size:18px; }
   .who { flex:none; width:24px; height:24px; border-radius:50%; font-size:12px; font-weight:700; color:#fff; display:grid; place-items:center; }
   .item.done .who { opacity:.5; }
@@ -161,6 +162,8 @@
     <output id="qtyVal" aria-live="polite">1</output>
     <button type="button" id="qtyPlus" aria-label="Flere">+</button>
   </div>
+  <label for="editCat">Afdeling (huskes til næste gang)</label>
+  <select id="editCat" class="field"></select>
   <label for="editNote">Note (valgfri)</label>
   <textarea id="editNote" rows="2" maxlength="200" placeholder="fx køb den billigste"></textarea>
   <p class="hint">Genvej når du skriver varen på: yoghurt: jordbær, ellers blåbær</p>
@@ -558,7 +561,7 @@ function render() {
   }
 
   if (done.length) {
-    root.appendChild(sectionFor("købt", "Købt (" + done.length + ")", done, order));
+    root.appendChild(sectionFor("købt", "Købt (" + done.length + ")", done, order, true));
   }
 
   if (items.length) {
@@ -581,9 +584,18 @@ function render() {
 }
 
 // Overskrift + kort med varerne i én afdeling
-function sectionFor(key, title, list, order) {
+// foldable: vis kun overskriften, til man trykker på den (huskes på denne telefon)
+function sectionFor(key, title, list, order, foldable) {
   const sec = document.createElement("section"); sec.className = "sec"; sec.dataset.key = key;
-  const h = document.createElement("h2"); h.textContent = title;
+  const h = document.createElement("h2");
+  if (foldable) {
+    const open = ls.get("doneOpen", false);
+    const btn = document.createElement("button"); btn.type = "button"; btn.className = "foldBtn"; btn.textContent = title;
+    btn.setAttribute("aria-expanded", String(open));
+    btn.onclick = () => { ls.set("doneOpen", !open); render(); };
+    h.appendChild(btn);
+    if (!open) { sec.appendChild(h); return sec; }
+  } else h.textContent = title;
   const card = document.createElement("div"); card.className = "grp";
   list.forEach(i => card.appendChild(rowFor(i, order)));
   sec.append(h, card);
@@ -595,7 +607,10 @@ function sectionFor(key, title, list, order) {
 function rowPositions() {
   const rows = new Map(), secs = new Map();
   document.querySelectorAll("#list .sec").forEach(s => secs.set(s.dataset.key, s.getBoundingClientRect().top));
-  document.querySelectorAll("#list .swipeWrap").forEach(w => rows.set(w.dataset.id, { top: w.getBoundingClientRect().top, checked: w.dataset.checked }));
+  document.querySelectorAll("#list .swipeWrap").forEach(w => {
+    const r = w.getBoundingClientRect();
+    rows.set(w.dataset.id, { top: r.top, left: r.left, width: r.width, checked: w.dataset.checked, el: w });
+  });
   return { rows, secs };
 }
 function glideRows(before) {
@@ -613,6 +628,19 @@ function glideRows(before) {
       if (old.checked !== cur.checked) { w.classList.add("justChecked"); sec.classList.add("front"); }
       glide(w, old.top - cur.top - secDy); // kortets egen bevægelse er allerede talt med
     });
+  });
+  // "Købt" er foldet sammen: lad den afkrydsede vare glide hen til overskriften og tone ud
+  const target = document.querySelector('#list .sec[data-key="købt"]');
+  if (!target || ls.get("doneOpen", false)) return;
+  const to = target.getBoundingClientRect().top;
+  items.filter(i => i.checked).forEach(i => {
+    const old = before.rows.get(i.id);
+    if (!old || old.checked === "true") return;
+    const g = old.el; g.className = "swipeWrap flyer"; g.setAttribute("aria-hidden", "true");
+    g.querySelector("input").checked = true;
+    Object.assign(g.style, { position: "fixed", top: old.top + "px", left: old.left + "px", width: old.width + "px", zIndex: 2, pointerEvents: "none" });
+    document.body.appendChild(g);
+    g.animate([{ transform: "none", opacity: 1 }, { transform: "translateY(" + (to - old.top) + "px)", opacity: 0 }], { duration: 320, easing: "cubic-bezier(.4,0,.6,1)" }).onfinish = () => g.remove();
   });
 }
 
@@ -644,17 +672,6 @@ function rowFor(i, order) {
     run(backend.update(i.id, { checked: !i.checked }));
   };
   name.onkeydown = (e) => { if (e.key === "Enter") openEdit(i); };
-  const catWrap = document.createElement("span"); catWrap.className = "catWrap";
-  const catIcon = document.createElement("span"); catIcon.textContent = "🏷️"; catIcon.setAttribute("aria-hidden", "true");
-  const sel = document.createElement("select"); sel.className = "tag";
-  catWrap.title = "Kategori: " + (i.category || "Andet");
-  catWrap.append(catIcon, sel);
-  sel.setAttribute("aria-label", "Kategori for " + i.name);
-  order.forEach(c => sel.add(new Option(c, c, false, c === i.category)));
-  sel.onchange = () => {
-    run(backend.setOverride(normName(i.name), sel.value));
-    run(backend.update(i.id, { category: sel.value }));
-  };
   const del = document.createElement("button"); del.className = "del"; del.textContent = "×";
   del.setAttribute("aria-label", "Slet " + i.name);
   del.onclick = () => removeWithUndo([i], cap(i.name) + " slettet");
@@ -667,7 +684,7 @@ function rowFor(i, order) {
     who.setAttribute("aria-label", "Skrevet på af " + i.by);
     parts.push(who);
   }
-  el.append(...parts, name, catWrap, del);
+  el.append(...parts, name, del);
   return withSwipe(el, i);
 }
 
@@ -1116,7 +1133,14 @@ function clearAll() {
 $("#clearAll").onclick = clearAll;
 
 // Ret vare og note (tryk på varenavnet)
-let editing = null, editQty = 1;
+let editing = null, editQty = 1, catTouched = false;
+$("#editCat").onchange = () => { catTouched = true; };
+// Nyt navn: foreslå afdeling med det samme, medmindre man selv har valgt en
+$("#editName").addEventListener("input", () => {
+  if (!editing || catTouched) return;
+  const name = $("#editName").value.trim();
+  $("#editCat").value = !name || name === editing.name ? editing.category : categorize(name);
+});
 $("#qtyMinus").onclick = () => { editQty = Math.max(1, editQty - 1); $("#qtyVal").value = editQty; };
 $("#qtyPlus").onclick = () => { editQty = Math.min(MAX_QTY, editQty + 1); $("#qtyVal").value = editQty; };
 function openEdit(i) {
@@ -1124,6 +1148,8 @@ function openEdit(i) {
   $("#editName").value = i.name;
   $("#editNote").value = i.note || "";
   editQty = i.qty || 1; $("#qtyVal").value = editQty;
+  catTouched = false;
+  $("#editCat").replaceChildren(...currentOrder().map(c => new Option(c, c, false, c === i.category)));
   $("#editItem").showModal();
   $("#editItem h3").focus();
 }
@@ -1134,7 +1160,10 @@ $("#editSave").onclick = () => {
   const note = $("#editNote").value.trim().slice(0, 200);
   if (!name) { $("#editName").focus(); return; }
   const patch = {};
-  if (name !== editing.name) { patch.name = name; patch.category = categorize(name); }
+  const category = $("#editCat").value;
+  if (name !== editing.name) patch.name = name;
+  if (category !== editing.category) patch.category = category;
+  if (catTouched) run(backend.setOverride(normName(name), category)); // lær kun af et bevidst valg
   if (note !== (editing.note || "")) patch.note = note;
   if (editQty !== (editing.qty || 1)) patch.qty = editQty;
   if (Object.keys(patch).length) run(backend.update(editing.id, patch));
@@ -1148,6 +1177,7 @@ $("#editSave").onclick = () => {
 // minor: true = kun i historikken, ikke i vinduet efter opdatering.
 // ============================================================
 const CHANGELOG = [
+  { v: 24, items: ["Afdeling vælges nu, når du trykker på varen. 🏷️ er væk fra listen", "Købte varer er foldet sammen. Tryk på \"Købt\" for at se dem"] },
   { v: 23, items: ["Varerne er samlet i ét kort pr. afdeling", "Runde afkrydsningsfelter, og varer glider på plads, når de krydses af", "Mørkt tema er lettere at læse"] },
   { v: 22, items: ["Appen kan nu altid starte uden net i butikken, også lige efter en opdatering", "\"mælk, mælk\" giver 2× Mælk i stedet for to rækker", "Hurtigere og mere stabil, når I stryger og skriver samtidig"] },
   { v: 21, minor: true, items: ["Butik, Handl og ⚙️ i toppen har samme højde"] },
