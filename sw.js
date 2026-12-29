@@ -1,23 +1,33 @@
 // Service worker: gemmer appens filer, så den kan åbnes uden net.
 // Selve listedata håndteres af Firestores egen offline-cache.
 // Hæv versionsnummeret, hvis du vil tvinge en ren genindlæsning af cachen.
-const CACHE = "indkoeb-v21";
+const CACHE = "indkoeb-v22";
 const SHELL = ["./", "index.html", "manifest.json", "icon-192.png", "icon-512.png", "apple-touch-icon.png", "favicon-32.png"];
 const SDK_HOST = "www.gstatic.com";
+// Firebase SDK ligger i sin egen cache, som IKKE slettes ved en ny app-version.
+// Ellers kan appen ikke starte offline, hvis den er opdateret i baggrunden uden genindlæsning.
+const SDK_VERSION = "10.14.1";
+const SDK_CACHE = "firebase-sdk-" + SDK_VERSION;
+const SDK_URLS = ["firebase-app.js", "firebase-firestore.js"].map((f) => "https://www.gstatic.com/firebasejs/" + SDK_VERSION + "/" + f);
 const NET_TIMEOUT_MS = 3000; // dårlig dækning i butikken: brug cachen efter 3 sek.
 
 self.addEventListener("install", (e) => {
   // cache: "reload" springer browserens HTTP-cache over (GitHub Pages: max-age 10 min),
   // så en ny version ikke gemmer de gamle filer
-  e.waitUntil(caches.open(CACHE)
-    .then((c) => c.addAll(SHELL.map((u) => new Request(u, { cache: "reload" }))))
-    .then(() => self.skipWaiting()));
+  // SDK hentes på forhånd (bedste forsøg: en fejl her må ikke stoppe installationen)
+  const sdk = caches.open(SDK_CACHE).then(async (c) => {
+    for (const u of SDK_URLS) if (!(await c.match(u))) await c.add(u).catch(() => {});
+  });
+  e.waitUntil(Promise.all([
+    caches.open(CACHE).then((c) => c.addAll(SHELL.map((u) => new Request(u, { cache: "reload" })))),
+    sdk
+  ]).then(() => self.skipWaiting()));
 });
 
 self.addEventListener("activate", (e) => {
   e.waitUntil(
     caches.keys()
-      .then((keys) => Promise.all(keys.filter((k) => k !== CACHE).map((k) => caches.delete(k))))
+      .then((keys) => Promise.all(keys.filter((k) => k !== CACHE && k !== SDK_CACHE).map((k) => caches.delete(k))))
       .then(() => self.clients.claim())
   );
 });
@@ -31,7 +41,7 @@ self.addEventListener("fetch", (e) => {
   if (url.hostname === SDK_HOST && url.pathname.startsWith("/firebasejs/")) {
     e.respondWith(
       caches.match(req).then((hit) => hit || fetch(req).then((res) => {
-        if (res.ok) { const copy = res.clone(); caches.open(CACHE).then((c) => c.put(req, copy)); }
+        if (res.ok) { const copy = res.clone(); caches.open(SDK_CACHE).then((c) => c.put(req, copy)); }
         return res;
       }))
     );

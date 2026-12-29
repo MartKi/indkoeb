@@ -273,6 +273,24 @@ const KEYWORDS = {
 // 3) HJÆLPERE + LOKAL LAGRING
 // ============================================================
 const $ = (s) => document.querySelector(s);
+
+// Service worker: gør at appen åbner uden net (fx i butikken)
+// Ny version: tjek ved start og hver gang appen kommer i forgrunden igen.
+// Den nye service worker tager over med det samme (skipWaiting), og så tilbyder
+// vi en genindlæsning i stedet for at gøre det automatisk, så ingen mister det de er ved at skrive.
+if ("serviceWorker" in navigator && (location.protocol === "https:" || location.hostname === "localhost" || location.hostname === "127.0.0.1")) {
+  const hadController = !!navigator.serviceWorker.controller;
+  navigator.serviceWorker.addEventListener("controllerchange", () => {
+    if (hadController) $("#updateBar").classList.add("show"); // første installation er ikke en opdatering
+  });
+  $("#updateBtn").onclick = () => location.reload();
+  navigator.serviceWorker.register("sw.js").then((reg) => {
+    document.addEventListener("visibilitychange", () => {
+      if (document.visibilityState === "visible") reg.update().catch(() => {});
+    });
+  }).catch(e => console.warn("SW fejlede", e));
+}
+
 const ls = {
   get(k, d) { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch { return d; } },
   set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} }
@@ -288,7 +306,8 @@ function validCode(c) { return typeof c === "string" && c.length >= MIN_CODE && 
 
 // Har appen været brugt på denne telefon før? (bruges til "Nyt i appen", ikke vist ved første installation)
 const returningUser = ls.get("listCode", null) !== null;
-let listCode = decodeURIComponent(location.hash.slice(1));
+let listCode = "";
+try { listCode = decodeURIComponent(location.hash.slice(1)); } catch {} // skæv %-kode i linket
 if (!validCode(listCode)) listCode = ls.get("listCode") || "";
 if (!validCode(listCode)) listCode = randomCode();
 ls.set("listCode", listCode);
@@ -442,8 +461,11 @@ if (demo) {
     const mset = (p) => fs.setDoc(metaRef, p, { merge: true });
     backend = {
       subscribe(cb) {
+        let first = true;
         fs.onSnapshot(col, { includeMetadataChanges: true }, (snap) => {
-          cb(snap.docs.map(d => ({ id: d.id, ...d.data() })));
+          // includeMetadataChanges er kun til statusfeltet: tegn kun listen igen, når data faktisk ændrer sig
+          if (first || snap.docChanges().length) cb(snap.docs.map(d => ({ id: d.id, ...d.data() })));
+          first = false;
           if (statusKey !== "error") {
             setStatus(snap.metadata.fromCache ? "offline" : (snap.metadata.hasPendingWrites ? "saving" : "live"));
           }
@@ -466,7 +488,8 @@ if (demo) {
     };
     setStatus("live"); // ingen "Forbinder…": viser kun noget, hvis forbindelsen faktisk mangler
   } catch (e) {
-    showError(e);
+    showError(navigator.onLine === false || /fetch|import/i.test(String(e && e.message))
+      ? { message: "Appen kunne ikke starte uden net. Åbn den igen, når du har forbindelse." } : e);
     throw e;
   }
 }
@@ -495,7 +518,9 @@ function normalizeItem(x) {
   };
 }
 
+let swipeActive = false, renderPending = false;
 function render() {
+  if (swipeActive) { renderPending = true; return; } // tegn først, når fingeren slipper
   const root = $("#list");
   root.innerHTML = "";
   const order = currentOrder();
@@ -602,7 +627,11 @@ function withSwipe(el, i) {
   const bg = document.createElement("div"); bg.className = "swipeBg"; bg.setAttribute("aria-hidden", "true");
   wrap.append(bg, el);
   let x0 = 0, y0 = 0, dx = 0, state = "idle", pid = null;
-  const reset = () => { el.classList.add("snap"); el.style.transform = ""; wrap.classList.remove("left", "right"); state = "idle"; };
+  const reset = () => {
+    el.classList.add("snap"); el.style.transform = ""; wrap.classList.remove("left", "right"); state = "idle";
+    swipeActive = false;
+    if (renderPending) { renderPending = false; setTimeout(render, 200); } // efter tilbage-animationen
+  };
   el.addEventListener("pointerdown", (e) => {
     if (e.button > 0 || e.target.closest("input, select, button")) return;
     x0 = e.clientX; y0 = e.clientY; dx = 0; state = "maybe"; pid = e.pointerId;
@@ -614,7 +643,7 @@ function withSwipe(el, i) {
     if (state === "maybe") {
       if (Math.abs(my) > SWIPE_START && Math.abs(my) > Math.abs(mx)) { state = "idle"; return; } // brugeren ruller
       if (Math.abs(mx) < SWIPE_START || Math.abs(mx) < Math.abs(my) * 1.5) return;
-      state = "swipe"; try { el.setPointerCapture(pid); } catch {}
+      state = "swipe"; swipeActive = true; try { el.setPointerCapture(pid); } catch {}
     }
     dx = (mx < 0 && shopMode) ? Math.max(mx, -24) : mx; // i handletilstand kan man ikke slette
     el.style.transform = "translateX(" + dx + "px)";
@@ -678,10 +707,18 @@ function addItems(names, lastNote = "") {
   const by = askName();
   const dups = [];
   const added = [];
+  // Saml samme vare i én indtastning: "mælk, mælk" = 2× mælk
+  const merged = new Map();
   names.forEach((raw, idx) => {
     const { name, qty } = parseQty(raw);
     if (!name) return;
+    const n = normName(name);
     const note = idx === names.length - 1 ? lastNote.slice(0, 200) : "";
+    const m = merged.get(n);
+    if (m) { m.qty = Math.min(m.qty + qty, MAX_QTY); if (note) m.note = note; }
+    else merged.set(n, { name, qty, note });
+  });
+  [...merged.values()].forEach(({ name, qty, note }) => {
     const n = normName(name);
     // Står varen allerede (ikke købt) på listen? Så spørg i stedet for at lave en dublet
     const existing = items.find(i => !i.checked && normName(i.name) === n);
@@ -793,6 +830,7 @@ const SHOP_MAX_MS = 3 * 60 * 60 * 1000;
 let shopMode = false, wakeLock = null, hadOpenItems = false;
 async function lockScreen() {
   if (!shopMode || !("wakeLock" in navigator) || document.visibilityState !== "visible") return false;
+  if (wakeLock && !wakeLock.released) return true;
   try {
     wakeLock = await navigator.wakeLock.request("screen");
     wakeLock.addEventListener("release", () => { wakeLock = null; });
@@ -1056,6 +1094,7 @@ $("#editSave").onclick = () => {
 // minor: true = kun i historikken, ikke i vinduet efter opdatering.
 // ============================================================
 const CHANGELOG = [
+  { v: 22, items: ["Appen kan nu altid starte uden net i butikken, også lige efter en opdatering", "\"mælk, mælk\" giver 2× Mælk i stedet for to rækker", "Hurtigere og mere stabil, når I stryger og skriver samtidig"] },
   { v: 21, minor: true, items: ["Butik, Handl og ⚙️ i toppen har samme højde"] },
   { v: 20, items: ["Mere plads i toppen: \"Live\" er væk. Der står kun noget, når appen er offline (orange) eller der er en fejl"] },
   { v: 19, items: ["Stryg en vare til højre for at krydse den af, og til venstre for at slette den (med Fortryd)", "× giver nu også Fortryd"] },
@@ -1107,7 +1146,11 @@ function maybeShowNews() {
 backend.subscribe((data) => { items = data.map(normalizeItem); render(); });
 { const since = ls.get("shopSince", 0); if (since && Date.now() - since < SHOP_MAX_MS) setShopMode(true, false); }
 maybeShowNews();
+let lastMetaKey = "";
 backend.subscribeMeta((data, fromCache) => {
+  const key = JSON.stringify(data);
+  if (key === lastMetaKey && (metaLoaded || fromCache)) return; // kun metadata ændret
+  lastMetaKey = key;
   meta = { profiles: data.profiles || {}, overrides: data.overrides || {}, freq: data.freq || {} };
   // Første gang listen bruges: opret "Standard" ud fra lokale indstillinger fra den gamle version.
   // Fast id "standard", så to telefoner ikke laver hver sin. Kun når data er bekræftet af serveren.
@@ -1130,22 +1173,6 @@ backend.subscribeMeta((data, fromCache) => {
   if ($("#settings").open) renderOrder();
 });
 
-// Service worker: gør at appen åbner uden net (fx i butikken)
-// Ny version: tjek ved start og hver gang appen kommer i forgrunden igen.
-// Den nye service worker tager over med det samme (skipWaiting), og så tilbyder
-// vi en genindlæsning i stedet for at gøre det automatisk, så ingen mister det de er ved at skrive.
-if ("serviceWorker" in navigator && (location.protocol === "https:" || location.hostname === "localhost" || location.hostname === "127.0.0.1")) {
-  const hadController = !!navigator.serviceWorker.controller;
-  navigator.serviceWorker.addEventListener("controllerchange", () => {
-    if (hadController) $("#updateBar").classList.add("show"); // første installation er ikke en opdatering
-  });
-  $("#updateBtn").onclick = () => location.reload();
-  navigator.serviceWorker.register("sw.js").then((reg) => {
-    document.addEventListener("visibilitychange", () => {
-      if (document.visibilityState === "visible") reg.update().catch(() => {});
-    });
-  }).catch(e => console.warn("SW fejlede", e));
-}
 </script>
 </body>
 </html>
