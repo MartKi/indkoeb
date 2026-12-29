@@ -167,6 +167,7 @@
   <p class="hint">Butikker og rækkefølge deles med alle på listen. Valget af butik gælder kun denne telefon.</p>
 
   <label>Rækkefølge i butikken (øverst = først)</label>
+  <p class="hint" id="learnHint"></p>
   <ul class="order" id="order"></ul>
   <div class="row" style="margin-top:14px">
     <button class="ghost danger" id="clearAll">Tøm hele listen</button>
@@ -298,11 +299,12 @@ function activeProfile() {
   const ps = profileList();
   return ps.find(p => p.id === activeId) || ps[0] || { id: "standard", name: "Standard", order: ls.get("order", DEFAULT_ORDER) };
 }
-function currentOrder() {
-  const o = (activeProfile().order || []).filter(c => DEFAULT_ORDER.includes(c));
+function orderFor(p) {
+  const o = ((p && p.order) || []).filter(c => DEFAULT_ORDER.includes(c));
   for (const c of DEFAULT_ORDER) if (!o.includes(c)) o.push(c);
   return o;
 }
+function currentOrder() { return orderFor(activeProfile()); }
 // Farve: grøn = skrevet på fra denne telefons navn, orange = en anden
 function whoColor(name) { return myName && name.toLowerCase() === myName.toLowerCase() ? "#2f7d4f" : "#c2410c"; }
 function askName() {
@@ -392,6 +394,7 @@ if (demo) {
     async setOverride(name, cat) { mpatch({ overrides: { [name]: cat } }); },
     async saveProfile(id, p) { mpatch({ profiles: { [id]: p } }); },
     async deleteProfile(id) { mpatch({ profiles: { [id]: DELETE } }); },
+    async resetLearn(id) { mpatch({ profiles: { [id]: { learn: DELETE, trips: 0 } } }); },
     async bumpFreq(names) { const f = ls.get(mkey, {}).freq || {}; mpatch({ freq: Object.fromEntries(names.map(n => [n, (f[n] || 0) + 1])) }); }
   };
   $("#mode").textContent = "Demo (lokal)";
@@ -428,6 +431,7 @@ if (demo) {
       setOverride(name, cat) { return mset({ overrides: { [name]: cat } }); },
       saveProfile(id, p) { return mset({ profiles: { [id]: p } }); },
       deleteProfile(id) { return mset({ profiles: { [id]: fs.deleteField() } }); },
+      resetLearn(id) { return mset({ profiles: { [id]: { learn: fs.deleteField(), trips: 0 } } }); },
       bumpFreq(names) { return mset({ freq: Object.fromEntries(names.map(n => [n, fs.increment(1)])) }); }
     };
     $("#mode").textContent = "Forbinder…";
@@ -518,7 +522,7 @@ function rowFor(i, order) {
   el.className = "item" + (i.checked ? " done" : "");
   const cb = document.createElement("input");
   cb.type = "checkbox"; cb.checked = !!i.checked;
-  cb.onchange = () => run(backend.update(i.id, { checked: cb.checked }));
+  cb.onchange = () => { if (cb.checked) recordCheck(i); run(backend.update(i.id, { checked: cb.checked })); };
   const name = document.createElement("span"); name.className = "name";
   if ((i.qty || 1) > 1) { const q = document.createElement("span"); q.className = "qty"; q.textContent = i.qty + "×"; name.appendChild(q); }
   name.append(cap(i.name));
@@ -526,7 +530,11 @@ function rowFor(i, order) {
   name.setAttribute("role", "button"); name.tabIndex = 0;
   name.setAttribute("aria-label", "Ret " + ((i.qty || 1) > 1 ? i.qty + " " : "") + cap(i.name) + (i.note ? ", note: " + i.note : ""));
   // I handletilstand krydser et tryk på navnet af (stort mål), ellers åbnes Ret vare
-  name.onclick = () => shopMode ? run(backend.update(i.id, { checked: !i.checked })) : openEdit(i);
+  name.onclick = () => {
+    if (!shopMode) return openEdit(i);
+    if (!i.checked) recordCheck(i);
+    run(backend.update(i.id, { checked: !i.checked }));
+  };
   name.onkeydown = (e) => { if (e.key === "Enter") openEdit(i); };
   const catWrap = document.createElement("span"); catWrap.className = "catWrap";
   const catIcon = document.createElement("span"); catIcon.textContent = "🏷️"; catIcon.setAttribute("aria-hidden", "true");
@@ -723,14 +731,66 @@ async function setShopMode(on, fromUser) {
   btn.textContent = on ? "✓ Færdig" : "🛒 Handl";
   ls.set("shopSince", on ? Date.now() : 0);
   if (on) {
+    if (fromUser || !ls.get("trip", null)) startTrip();
     hadOpenItems = items.some(i => !i.checked);
     const locked = await lockScreen();
     if (fromUser && !locked) showToast("Skærmen kan ikke holdes tændt på denne telefon", "OK", null, 4000);
   } else {
     releaseScreen();
+    finishTrip();
   }
   render();
 }
+// ============================================================
+// SELVLÆRENDE BUTIKSRÆKKEFØLGE
+// I handletilstand noteres, i hvilken rækkefølge afdelingerne krydses af.
+// Hver tur flytter afdelingens gennemsnitlige placering lidt (glidende gennemsnit),
+// og efter LEARN_MIN_TRIPS ture sorteres butikkens rækkefølge efter det.
+// Læringen deles via butiksprofilen, så begge telefoner bidrager.
+// ============================================================
+const LEARN_MIN_TRIPS = 2, LEARN_MIN_CATS = 3, LEARN_ALPHA = 0.35;
+function startTrip() { ls.set("trip", { store: activeProfile().id, ev: [] }); }
+function recordCheck(item) {
+  if (!shopMode) return;
+  const t = ls.get("trip", null) || { store: activeProfile().id, ev: [] };
+  t.ev.push(item.category);
+  ls.set("trip", t);
+}
+function learnedOrder(order, learn) {
+  const n = Math.max(order.length - 1, 1);
+  const score = (c) => (learn[c] ? learn[c].pos : order.indexOf(c) / n);
+  return [...order].sort((a, b) => score(a) - score(b) || order.indexOf(a) - order.indexOf(b));
+}
+function finishTrip() {
+  const t = ls.get("trip", null);
+  ls.set("trip", null);
+  if (!t) return;
+  const seq = [];
+  for (const c of t.ev) if (c !== "Andet" && !seq.includes(c)) seq.push(c);
+  const p = meta.profiles[t.store];
+  if (seq.length < LEARN_MIN_CATS || !p) return; // for kort tur til at sige noget om butikken
+  const learn = { ...(p.learn || {}) };
+  seq.forEach((c, k) => {
+    const pos = k / (seq.length - 1);
+    const o = learn[c];
+    learn[c] = o ? { pos: o.pos + LEARN_ALPHA * (pos - o.pos), n: o.n + 1 } : { pos, n: 1 };
+  });
+  const trips = (p.trips || 0) + 1;
+  const oldOrder = orderFor(p);
+  const newOrder = trips >= LEARN_MIN_TRIPS ? learnedOrder(oldOrder, learn) : oldOrder;
+  const changed = newOrder.join("|") !== oldOrder.join("|");
+  const patch = { learn, trips, ...(changed ? { order: newOrder } : {}) };
+  meta.profiles = { ...meta.profiles, [t.store]: { ...p, ...patch } };
+  run(backend.saveProfile(t.store, patch));
+  if (changed) {
+    showToast("Rækkefølgen i " + (p.name || "butikken") + " er tilpasset jeres tur", "Fortryd", () => {
+      meta.profiles = { ...meta.profiles, [t.store]: { ...meta.profiles[t.store], order: oldOrder } };
+      run(backend.saveProfile(t.store, { order: oldOrder }));
+      render();
+    }, 6000);
+  }
+}
+
 function checkAllBought(openCount) {
   if (!shopMode) return;
   if (openCount > 0) { hadOpenItems = true; return; }
@@ -779,18 +839,27 @@ $("#newItem").addEventListener("focus", renderSuggest);
 $("#newItem").addEventListener("blur", () => setTimeout(() => { if (!currentSegment().seg) renderSuggest(); }, 150));
 
 // Butiksvalg (pr. enhed)
-$("#store").onchange = (e) => { activeId = e.target.value; ls.set("activeProfile", activeId); renderStores(); render(); };
+$("#store").onchange = (e) => {
+  activeId = e.target.value; ls.set("activeProfile", activeId);
+  if (shopMode) { finishTrip(); startTrip(); } // ny butik midt i en tur: lær for hver butik for sig
+  renderStores(); render();
+};
 
 // Indstillinger
 function saveOrder(order) {
   const ap = activeProfile();
   const p = { name: ap.name || "Standard", order };
   if (!meta.profiles[ap.id]) p.created = Date.now();
-  meta.profiles = { ...meta.profiles, [ap.id]: { ...(meta.profiles[ap.id] || {}), ...p } }; // vis med det samme
+  meta.profiles = { ...meta.profiles, [ap.id]: { ...(meta.profiles[ap.id] || {}), ...p, learn: undefined, trips: 0 } }; // vis med det samme
   run(backend.saveProfile(ap.id, p));
+  run(backend.resetLearn(ap.id)); // din egen rækkefølge vinder: læringen starter forfra
   renderOrder(); render();
 }
 function renderOrder() {
+  const trips = activeProfile().trips || 0;
+  $("#learnHint").textContent = trips >= LEARN_MIN_TRIPS
+    ? "Tilpasses automatisk ud fra jeres ture i 🛒 Handl (" + trips + " ture). Flytter du selv, starter læringen forfra."
+    : "Lærer automatisk af jeres ture i 🛒 Handl. Ændrer sig efter " + LEARN_MIN_TRIPS + " ture (" + trips + " indtil videre).";
   const ul = $("#order"); ul.innerHTML = "";
   const order = currentOrder();
   order.forEach((c, idx) => {
@@ -909,6 +978,7 @@ $("#editSave").onclick = () => {
 // minor: true = kun i historikken, ikke i vinduet efter opdatering.
 // ============================================================
 const CHANGELOG = [
+  { v: 18, items: ["🛒 Appen lærer butikkens rækkefølge af jeres ture i Handl og tilpasser den selv efter 2 ture", "Retter du selv rækkefølgen med pilene, vinder din og læringen starter forfra"] },
   { v: 17, items: ["Efter en opdatering vises her, hvad der er nyt", "Hele historikken ligger under ⚙️ > Hvad er nyt?"] },
   { v: 16, items: ["🛒 Handletilstand: skærmen holdes tændt, store varer, og tryk på navnet krydser af"] },
   { v: 15, minor: true, items: ["Versionsnummer vises som 1.x"] },
