@@ -65,6 +65,11 @@
   .who { flex:none; width:24px; height:24px; border-radius:50%; font-size:12px; font-weight:700; color:#fff; display:grid; place-items:center; }
   .item.done .who { opacity:.5; }
   .clearBar { display:flex; justify-content:center; gap:8px; flex-wrap:wrap; margin:18px 0 0; }
+  .linkBtn { background:none; border:0; padding:0; color:var(--muted); font-size:12px; text-decoration:underline; cursor:pointer; }
+  .news h4 { margin:16px 0 4px; font-size:13px; color:var(--muted); text-transform:uppercase; letter-spacing:.05em; }
+  .news h4:first-child { margin-top:4px; }
+  .news ul { margin:0; padding-left:20px; }
+  .news li { margin:4px 0; }
   .credit { text-align:center; color:var(--muted); font-size:13px; margin:28px 0 8px; }
   .updateBar { display:none; align-items:center; gap:10px; margin-top:8px; padding:8px 10px 8px 12px; border-radius:10px; background:var(--accent); color:#fff; font-size:14px; }
   .updateBar.show { display:flex; }
@@ -136,6 +141,12 @@
   </div>
 </dialog>
 
+<dialog id="whatsNew">
+  <h3 style="margin-top:0" tabindex="-1" autofocus id="wnTitle">Nyt i appen</h3>
+  <div class="news" id="wnBody"></div>
+  <div class="row" style="margin-top:16px"><span style="flex:1"></span><button type="button" id="wnClose">Fedt</button></div>
+</dialog>
+
 <dialog id="settings">
   <h3 style="margin-top:0" tabindex="-1" autofocus>Indstillinger</h3>
   <label for="code">Listekode (min. 8 tegn, del den med din kone)</label>
@@ -162,7 +173,7 @@
     <span style="flex:1"></span>
     <button id="closeSettings">Gem og luk</button>
   </div>
-  <p class="hint" id="appVersion" style="text-align:right;margin-top:10px"></p>
+  <p class="hint" style="text-align:right;margin-top:10px"><button type="button" class="linkBtn" id="appVersion">Hvad er nyt?</button></p>
 </dialog>
 
 <script type="module">
@@ -261,6 +272,8 @@ function randomCode(len = 9) {
 
 function validCode(c) { return typeof c === "string" && c.length >= MIN_CODE && !c.includes("/"); }
 
+// Har appen været brugt på denne telefon før? (bruges til "Nyt i appen", ikke vist ved første installation)
+const returningUser = ls.get("listCode", null) !== null;
 let listCode = decodeURIComponent(location.hash.slice(1));
 if (!validCode(listCode)) listCode = ls.get("listCode") || "";
 if (!validCode(listCode)) listCode = randomCode();
@@ -821,8 +834,8 @@ $("#deleteStore").onclick = () => {
 async function showVersion() {
   try {
     const v = (await caches.keys()).map(k => (k.match(/^indkoeb-v(\d+)$/) || [])[1]).filter(Boolean).map(Number);
-    $("#appVersion").textContent = v.length ? "Version 1." + Math.max(...v) : "";
-  } catch { $("#appVersion").textContent = ""; }
+    $("#appVersion").textContent = (v.length ? "Version 1." + Math.max(...v) + " · " : "") + "Hvad er nyt?";
+  } catch { $("#appVersion").textContent = "Hvad er nyt?"; }
 }
 $("#settingsBtn").onclick = () => { showVersion(); $("#code").value = listCode; $("#myName").value = myName; renderStores(); renderOrder(); $("#settings").showModal();
   $("#settings h3").focus(); // undgå at tastaturet popper op på telefonen
@@ -891,10 +904,58 @@ $("#editSave").onclick = () => {
 };
 
 // ============================================================
+// NYT I APPEN: vises én gang efter en opdatering + fuld historik under ⚙️.
+// Nyeste først. v skal matche service workerens CACHE-nummer (indkoeb-vNN).
+// minor: true = kun i historikken, ikke i vinduet efter opdatering.
+// ============================================================
+const CHANGELOG = [
+  { v: 17, items: ["Efter en opdatering vises her, hvad der er nyt", "Hele historikken ligger under ⚙️ > Hvad er nyt?"] },
+  { v: 16, items: ["🛒 Handletilstand: skærmen holdes tændt, store varer, og tryk på navnet krydser af"] },
+  { v: 15, minor: true, items: ["Versionsnummer vises som 1.x"] },
+  { v: 14, items: ["Grøn bjælke med Opdater, når der er en ny version", "♥️ Helene ♥️ i bunden"] },
+  { v: 13, items: ["Varer vises med stort forbogstav"] },
+  { v: 12, label: "Version 1.0 til 1.12", items: [
+    "Delt liste med live-sync mellem telefoner, også offline",
+    "Butikker med hver sin rækkefølge af afdelinger",
+    "Forslag mens du skriver, der tåler stavefejl",
+    "Noter (yoghurt: jordbær) og antal (2 mælk)",
+    "Hvem skrev varen på, og 🏷️ til at flytte afdeling",
+    "Ryd købte og Tøm listen med Fortryd",
+    "Bots som GrokBot kan skrive på listen"] }
+];
+function showNews(entries, title, btn) {
+  const body = $("#wnBody"); body.innerHTML = "";
+  const single = entries.length === 1; // titlen siger allerede hvilken version
+  for (const e of entries) {
+    const ul = document.createElement("ul");
+    e.items.forEach(t => { const li = document.createElement("li"); li.textContent = t; ul.appendChild(li); });
+    if (!single) { const h = document.createElement("h4"); h.textContent = e.label || "Version 1." + e.v; body.appendChild(h); }
+    body.appendChild(ul);
+  }
+  $("#wnTitle").textContent = title;
+  $("#wnClose").textContent = btn;
+  $("#whatsNew").showModal();
+  $("#wnTitle").focus();
+}
+$("#wnClose").onclick = () => $("#whatsNew").close();
+$("#appVersion").onclick = () => showNews(CHANGELOG, "Versionshistorik", "Luk");
+function maybeShowNews() {
+  const latest = CHANGELOG[0].v;
+  const seen = ls.get("seenVersion", 0);
+  if (seen >= latest) return;
+  ls.set("seenVersion", latest);
+  if (!returningUser) return; // ny telefon: alt er nyt, så intet vindue
+  // Ukendt tidligere version: vis kun den nyeste. Ellers alt nyt siden sidst.
+  const news = CHANGELOG.filter(e => !e.minor && e.v > seen && (seen || e.v === latest));
+  if (news.length) showNews(news, news.length === 1 ? "Nyt i version 1." + news[0].v : "Nyt i appen", "Fedt");
+}
+
+// ============================================================
 // 7) START
 // ============================================================
 backend.subscribe((data) => { items = data.map(normalizeItem); render(); });
 { const since = ls.get("shopSince", 0); if (since && Date.now() - since < SHOP_MAX_MS) setShopMode(true, false); }
+maybeShowNews();
 backend.subscribeMeta((data, fromCache) => {
   meta = { profiles: data.profiles || {}, overrides: data.overrides || {}, freq: data.freq || {} };
   // Første gang listen bruges: opret "Standard" ud fra lokale indstillinger fra den gamle version.
