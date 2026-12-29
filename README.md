@@ -70,6 +70,7 @@ Firebase-nøglen ikke er hemmelig, og listerne er beskyttet af listekoden.
 | Rette navn, antal eller note | Tryk på varenavnet |
 | Flytte en vare til en anden afdeling | Tryk på 🏷️ |
 | Vælge butik | Tryk på butiksnavnet øverst |
+| I butikken | Tryk **🛒 Handl** |
 | Rydde efter indkøb | **Ryd købte** nederst. Fortryd i 4 sekunder |
 
 ## Funktioner
@@ -82,6 +83,8 @@ Firebase-nøglen ikke er hemmelig, og listerne er beskyttet af listekoden.
 - Hvem skrev varen på: et bogstav ved hver vare. Grøn = dig, orange = den anden. Navnet sættes første gang og kan ændres under Indstillinger.
 - Efter indkøb: tryk **Ryd købte** nederst på listen. Ikke-købte varer bliver stående til næste tur. **Tøm listen** ligger ved siden af. Begge kan fortrydes i 4 sekunder.
   Brug samme liste hver gang, så delingslinket og hjemmeskærmsikonet bliver ved med at virke.
+- Handletilstand: tryk **🛒 Handl** øverst i butikken. Skærmen holdes tændt, tekst og afkrydsningsfelter bliver store,
+  og et tryk på varenavnet krydser af. 🏷️, × og Tøm listen skjules. Huskes i 3 timer. Tryk **✓ Færdig** for at afslutte.
 - Ny version: appen tjekker selv, når den åbnes eller kommer i forgrunden, og viser **Ny version af appen er klar [Opdater]**.
   Versionsnummeret står nederst i Indstillinger. Listen selv opdateres altid live og har ikke brug for en opdateringsknap.
 - Fejl fra Firestore (fx forkerte regler) vises som en rød besked øverst
